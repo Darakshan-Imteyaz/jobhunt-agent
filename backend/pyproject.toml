@@ -1,0 +1,40 @@
+[project]
+name = "jobagent"
+version = "0.1.0"
+description = "JobHunt Agent - local-first AI job discovery, deduplication, matching and tracking"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "httpx>=0.27",
+  "pydantic>=2.7",
+  "python-multipart>=0.0.9",
+  "pypdf>=4.2",
+  "python-docx>=1.1",
+  "rapidfuzz>=3.9",
+  "beautifulsoup4>=4.12",
+  "platformdirs>=4.2",
+  "keyring>=25.0",
+  "pywebview>=5.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "respx>=0.21", "pyinstaller>=6.8"]
+
+[project.scripts]
+jobagent = "jobagent.__main__:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["jobagent*"]
+
+[tool.setuptools.package-data]
+jobagent = ["schema.sql", "static/**/*", "data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

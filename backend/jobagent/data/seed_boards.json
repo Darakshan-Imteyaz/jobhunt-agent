@@ -1,0 +1,30 @@
+{
+  "_note": "Public ATS job boards verified reachable on 2026-12-22. Users can add/remove boards in Source Management or via Companies > Watch company.",
+  "greenhouse": [
+    {"token": "stripe", "name": "Stripe"}, {"token": "airbnb", "name": "Airbnb"}, {"token": "figma", "name": "Figma"},
+    {"token": "discord", "name": "Discord"}, {"token": "gitlab", "name": "GitLab"}, {"token": "dropbox", "name": "Dropbox"},
+    {"token": "databricks", "name": "Databricks"}, {"token": "cloudflare", "name": "Cloudflare"}, {"token": "coinbase", "name": "Coinbase"},
+    {"token": "robinhood", "name": "Robinhood"}, {"token": "duolingo", "name": "Duolingo"}, {"token": "instacart", "name": "Instacart"},
+    {"token": "reddit", "name": "Reddit"}, {"token": "pinterest", "name": "Pinterest"}, {"token": "twilio", "name": "Twilio"},
+    {"token": "elastic", "name": "Elastic"}, {"token": "mongodb", "name": "MongoDB"}, {"token": "groww", "name": "Groww"}
+  ],
+  "lever": [
+    {"token": "palantir", "name": "Palantir"}, {"token": "cred", "name": "CRED"}, {"token": "zeta", "name": "Zeta"},
+    {"token": "meesho", "name": "Meesho"}, {"token": "paytm", "name": "Paytm"}
+  ],
+  "ashby": [
+    {"token": "ramp", "name": "Ramp"}, {"token": "notion", "name": "Notion"}, {"token": "linear", "name": "Linear"},
+    {"token": "openai", "name": "OpenAI"}, {"token": "vercel", "name": "Vercel"}, {"token": "supabase", "name": "Supabase"},
+    {"token": "posthog", "name": "PostHog"}, {"token": "zapier", "name": "Zapier"}
+  ],
+  "smartrecruiters": [
+    {"token": "BoschGroup", "name": "Bosch Group"}, {"token": "Visa", "name": "Visa"}
+  ],
+  "recruitee": [
+    {"token": "bunq", "name": "bunq"}
+  ],
+  "personio": [
+    {"token": "personio", "name": "Personio"}
+  ],
+  "workable": []
+}
