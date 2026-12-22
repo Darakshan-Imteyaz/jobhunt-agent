@@ -44,3 +44,16 @@ resumes/
 *.sw?
 session.json
 .4biq
+
+# Android build output & generated files (keystore lives outside the repo)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/res/mipmap-*/
+*.jks
+*.keystore
+*.p12
+
+# unused Vite template asset
+src/assets/hero.png

@@ -1,35 +1,32 @@
-## JobHunt Agent v0.1.0 — first public release
+## JobHunt Agent v0.2.0 — now on Android
 
-A local-first desktop job-hunting agent for macOS and Windows. Free, no account, no paid AI subscription or mandatory API key.
+The local-first job-hunting agent now runs on **Android phones and tablets** as well as macOS and Windows. Free, no account, no paid AI subscription or mandatory API key — and on every platform your data stays on your device.
 
 ### Downloads
 | Platform | File |
 |---|---|
-| macOS 11+ (Apple Silicon M1–M4) | `JobHuntAgent-macOS-arm64.zip` — unzip, then drag **JobHunt Agent** to Applications |
+| Android 7.0+ (64-bit phones/tablets) | `JobHuntAgent-Android.apk` |
 | Windows 10/11 (64-bit) | `JobHuntAgent-Windows-x64-Setup.exe` |
+| macOS 11+ (Apple Silicon M1–M4) | `JobHuntAgent-macOS-arm64.zip` (and `.dmg` when available) |
 
-`SHA256SUMS.txt` contains checksums for both files.
+`SHA256SUMS.txt` lists checksums for all files. The Android APK is signed with the JobHunt Agent release key
+(certificate SHA-256 `41:D9:5B:98:D7:A2:86:BB:06:2D:78:E4:D0:04:62:38:FE:B1:EF:48:CB:05:40:44:47:0D:0C:FB:7D:B7:58:B3`).
 
-### What's included
-- Resume upload (PDF/DOCX) → editable professional profile with suggested target roles (any profession)
-- Job discovery from public APIs and feeds: Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Personio, Workable, company career pages, Remotive, Remote OK, Arbeitnow, Jobicy, Himalayas, We Work Remotely, Hacker News "Who is hiring?"; optional (your own free key): Adzuna, Jooble, Reddit, web search via SearXNG/Brave for LinkedIn jobs & hiring posts
-- LinkedIn and other restricted portals via job-alert e-mail import and URL/text import (no scraping, no passwords)
-- Cross-source duplicate detection — one card per real vacancy, with every source link kept
-- Explainable 0–100 match score (matched/missing skills, experience, location…), works without AI; optional local AI via Ollama/OpenAI-compatible servers
-- Job status monitoring (active / closed / expired / unverifiable) with evidence
-- Company research and publicly listed recruiter contacts with verification labels
-- Application tracker (board + list), notes, reminders, notifications
-- Location (city aliases) and experience filters, saved searches, scheduled scans
-- Backup/restore, JSON/CSV export, everything stored locally
+### New in 0.2.0
+- **Android app**: the same on-device engine and interface as the desktop app — resume parsing, multi-source discovery, duplicate detection, explainable matching, status monitoring, company research and application tracking. Runs entirely on the phone (a private service on 127.0.0.1); nothing is sent to any server of ours.
+- **Phone-friendly interface**: slide-out navigation, single-column layouts, full-screen job details — also used by narrow desktop windows.
+- Location filter that understands city spellings (Bengaluru = Bangalore, Gurugram = Gurgaon…) and an experience filter ("match my experience" or a fixed range).
+
+### Everything from 0.1.0
+Job discovery from public APIs and feeds (Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, Personio, Workable, career pages, Remotive, Remote OK, Arbeitnow, Jobicy, Himalayas, We Work Remotely, Hacker News); optional free-key sources (Adzuna, Jooble, Reddit, SearXNG/Brave web search for LinkedIn); LinkedIn & restricted portals via alert e-mail and URL/text import; one card per real vacancy; 0–100 explainable match score without AI (optional local AI); status monitoring with evidence; public recruiter contacts with verification labels; application tracker; backup/restore and export.
 
 ### Install notes
-- **macOS:** the app is ad-hoc signed but not notarised by Apple. On first launch, right-click the app → **Open** → **Open** (or System Settings → Privacy & Security → *Open Anyway*).
-- **Windows:** per-user install, no admin rights. SmartScreen may warn about an unrecognised publisher → **More info** → **Run anyway**. Requires the Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and current Windows 10).
-- Scans run while the app is open and the computer is awake.
+- **Android:** download the APK, open it and allow "Install unknown apps" for your browser/file manager when asked (the app isn't on Google Play yet). Scans run while the app is open. Optional local AI (Ollama) is a desktop feature; on Android everything uses the built-in algorithms.
+- **macOS:** not notarised by Apple yet — on first launch right-click the app → **Open** → **Open**.
+- **Windows:** SmartScreen may warn about an unrecognised app → **More info** → **Run anyway**. Requires the WebView2 Runtime (preinstalled on Windows 11/current Windows 10).
 
 ### Testing done for this release
-- 73 automated backend tests (dedup, status monitoring, resume parsing, matching, connectors, end-to-end API flows)
-- Windows installer: built on a GitHub-hosted Windows runner; silently installed, launched from the install location (local API, bundled UI, database, auth checks) and silently uninstalled — all passed.
-- macOS app: GitHub's Apple Silicon runners were unavailable (capacity), so the macOS build was produced from the same commit on a physical Apple Silicon Mac, ad-hoc signed, zipped, then unzipped and smoke-tested (same checks) — all passed. A .dmg will be added when CI capacity allows.
-- Manually verified on a physical Apple Silicon Mac (8 GB): live scans across 13 sources, re-scan deduplication, status checks, company research, ~95 MB memory use.
-- Not yet verified on a physical Windows PC or on Intel Macs (Intel Macs are not supported by this build).
+- Automated backend tests on Linux CI with the desktop dependency set **and** with the Android dependency set (pydantic v1, pure-Python string matching).
+- Android: built and signed in CI, signature verified against the release certificate, then installed and launched on an Android 14 (API 34) x86_64 emulator — on-device Python service started, bundled UI served, token enforced, and the interface rendered (see the CI run's smoke-test screenshot). Not yet verified on a physical Android phone.
+- Windows: built in CI, silently installed, launched from the install location and smoke-tested, then uninstalled.
+- macOS: built and smoke-tested in CI when Apple Silicon runners are available; otherwise built from the same commit on a physical Apple Silicon Mac and smoke-tested.

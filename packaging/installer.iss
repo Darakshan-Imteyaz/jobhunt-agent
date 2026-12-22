@@ -1,6 +1,6 @@
 ; Inno Setup script for JobHunt Agent (per-user install, no admin rights needed)
 #define AppName "JobHunt Agent"
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0"
 
 [Setup]
 AppId={{7B1E3C52-6A0D-4C1B-9E2F-5A7C1D3B9E01}

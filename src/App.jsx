@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Activity, Bell, Bookmark, Building2, FileUser, LayoutDashboard, Moon, Pause, Play, Plug, Radar, Search, Send, Settings as SettingsIcon,
+  Activity, Bell, Bookmark, Building2, FileUser, LayoutDashboard, Menu, Moon, Pause, Play, Plug, Radar, Search, Send, Settings as SettingsIcon,
   SlidersHorizontal, Sparkles, Sun, Users,
 } from 'lucide-react'
 import { api } from './api'
@@ -46,6 +46,7 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [theme, setTheme] = useTheme()
   const [bellOpen, setBellOpen] = useState(false)
+  const [navOpen, setNavOpen] = useState(false) // slide-out sidebar on narrow screens
   const bump = useCallback(() => setRefreshKey((k) => k + 1), [])
   const boot = useAsync(() => api.get('/bootstrap'), [refreshKey])
   const tax = useAsync(() => api.get('/taxonomy'), [])
@@ -80,7 +81,7 @@ export default function App() {
     scan.reload(true)
     boot.reload(true)
   }
-  const go = (p) => { setPage(p); setBellOpen(false) }
+  const go = (p) => { setPage(p); setBellOpen(false); setNavOpen(false) }
   const openJob = (id) => { setJobId(id); setBellOpen(false) }
   const openCompany = (id) => { setJobId(null); setCompanyId(id); setPage('companies') }
   const st = counts.data?.stats
@@ -89,7 +90,8 @@ export default function App() {
   const common = { onOpenJob: openJob, refreshKey, onChanged: bump, go, taxonomy: tax.data, scanning, onScan: startScan }
 
   return (
-    <div className="shell">
+    <div className={`shell ${navOpen ? 'nav-open' : ''}`}>
+      {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />}
       <nav className="sidebar" aria-label="Main">
         <div className="brand">
           <div className="brand-logo"><Radar size={17} color="#fff" /></div>
@@ -117,7 +119,10 @@ export default function App() {
 
       <div className="main">
         <header className="topbar">
-          <div className="grow row">
+          <button className="btn btn-ghost btn-icon nav-toggle" onClick={() => setNavOpen((o) => !o)} aria-label="Open navigation" aria-expanded={navOpen}>
+            <Menu size={18} />
+          </button>
+          <div className="grow row topbar-status">
             {scanning ? (
               <span className="row small"><span className="spinner" /> Scanning {scan.data?.current?.search_profile ? `“${scan.data.current.search_profile}”` : ''} · {scan.data?.current?.phase}</span>
             ) : scan.data?.paused ? (

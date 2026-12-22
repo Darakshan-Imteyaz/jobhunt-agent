@@ -1,6 +1,7 @@
 name: build-and-release
-# Builds and smoke-tests the macOS (.dmg) and Windows (.exe) installers.
-# Pushing a tag like v0.1.0 also publishes a GitHub Release with both installers attached.
+# Builds and smoke-tests the macOS (.dmg), Windows (.exe) and Android (.apk) apps.
+# On a tag like v0.2.0 each platform publishes its own file to the GitHub Release as soon as it
+# passes, so one unavailable runner type can't block the other downloads.
 on:
   push:
     tags: ["v*"]
@@ -8,6 +9,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  RELEASE_NOTES: docs/RELEASE_NOTES.md
 
 jobs:
   test:
@@ -18,6 +22,13 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -e "backend[dev]"
       - run: cd backend && python -m pytest -q
+      - name: Tests with the Android dependency set (pydantic v1, no rapidfuzz/keyring)
+        run: |
+          python -m venv /tmp/android-deps
+          /tmp/android-deps/bin/pip install -q "fastapi==0.115.14" "pydantic>=1.10.27,<2" "uvicorn==0.38.0" "httpx>=0.27,<0.29" \
+            python-multipart pypdf python-docx beautifulsoup4 platformdirs pytest pytest-asyncio respx
+          /tmp/android-deps/bin/pip install -q --force-reinstall --no-deps --only-binary=:all: --platform any "pydantic==1.10.27" --target /tmp/pure-pydantic
+          cd backend && PYTHONPATH=/tmp/pure-pydantic:. /tmp/android-deps/bin/python -m pytest -q
 
   macos:
     needs: test
@@ -37,8 +48,14 @@ jobs:
           cp -R "/Volumes/JobHuntAgent/JobHunt Agent.app" /tmp/
           hdiutil detach /Volumes/JobHuntAgent
           python packaging/smoke_test.py "/tmp/JobHunt Agent.app/Contents/MacOS/JobHunt Agent"
+      - name: Also package as .zip (same name as the website's download link)
+        run: cd /tmp && ditto -c -k --sequesterRsrc --keepParent "JobHunt Agent.app" "$GITHUB_WORKSPACE/dist/JobHuntAgent-macOS-arm64.zip"
       - uses: actions/upload-artifact@v4
-        with: { name: macos-installer, path: "dist/JobHuntAgent-macOS-*.dmg", if-no-files-found: error }
+        with: { name: macos-installer, path: "dist/JobHuntAgent-macOS-*", if-no-files-found: error }
+      - name: Publish to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash packaging/publish_release.sh dist/JobHuntAgent-macOS-*
 
   windows:
     needs: test
@@ -69,24 +86,85 @@ jobs:
           Write-Host "install / launch / uninstall OK"
       - uses: actions/upload-artifact@v4
         with: { name: windows-installer, path: "dist/JobHuntAgent-Windows-x64-Setup.exe", if-no-files-found: error }
+      - name: Publish to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash packaging/publish_release.sh dist/JobHuntAgent-Windows-x64-Setup.exe
 
-  release:
-    needs: [macos, windows]
-    if: startsWith(github.ref, 'refs/tags/v')
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      # SHA-256 of the release signing certificate; the build fails if the APK is signed with anything else.
+      EXPECTED_CERT_SHA256: "41d95b98d7a286bb062d78e4d0046238feb1ef48cb054044470d0cfb7db758b3"
+    steps:
+      - uses: actions/checkout@v4
+      - id: py
+        uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Build UI and launcher icons
+        run: |
+          npm ci && npm run build
+          pip install -q pillow && python packaging/make_android_icons.py
+      - name: Build signed APK
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/release.p12"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.p12"
+          VERSION=$(python -c "import re;print(re.search(r'__version__ = \"([^\"]+)\"', open('backend/jobagent/__init__.py').read()).group(1))")
+          CODE=$(python -c "a,b,c=map(int,'$VERSION'.split('.'));print(a*10000+b*100+c)")
+          cd android && CHAQUOPY_BUILD_PYTHON="${{ steps.py.outputs.python-path }}" gradle assembleRelease -PappVersion=$VERSION -PappVersionCode=$CODE --stacktrace
+          mkdir -p ../dist && cp app/build/outputs/apk/release/app-release.apk ../dist/JobHuntAgent-Android.apk
+          rm -f "$RUNNER_TEMP/release.p12"
+      - name: Verify APK signature
+        run: |
+          APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs dist/JobHuntAgent-Android.apk | tee /tmp/certs.txt
+          grep -qi "certificate SHA-256 digest: $EXPECTED_CERT_SHA256" /tmp/certs.txt
+          ls -l dist/JobHuntAgent-Android.apk
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install, launch and test on an Android emulator (API 34, x86_64)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: bash packaging/android_smoke_test.sh dist/JobHuntAgent-Android.apk android-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-smoke-results, path: android-smoke, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: android-apk, path: dist/JobHuntAgent-Android.apk, if-no-files-found: error }
+      - name: Publish to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash packaging/publish_release.sh dist/JobHuntAgent-Android.apk
+
+  checksums:
+    needs: [macos, windows, android]
+    if: always() && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: artifacts, merge-multiple: true }
-      - name: Checksums
-        run: cd artifacts && sha256sum *.dmg *.exe 2>/dev/null > SHA256SUMS-ci.txt; cat SHA256SUMS-ci.txt
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Recompute SHA256SUMS.txt for every installer on the release
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" artifacts/* --clobber
-          else
-            gh release create "${GITHUB_REF_NAME}" artifacts/* \
-              --title "JobHunt Agent ${GITHUB_REF_NAME}" --notes-file docs/RELEASE_NOTES.md --latest
-          fi
+          mkdir -p rel && cd rel
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern 'JobHuntAgent-*' || true
+          ls JobHuntAgent-* >/dev/null 2>&1 || { echo "no installers published"; exit 1; }
+          sha256sum JobHuntAgent-* | tee SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"

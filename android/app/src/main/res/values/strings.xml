@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JobHunt Agent</string>
+    <string name="starting">Starting your private job agent…</string>
+    <string name="start_failed">JobHunt Agent could not start.</string>
+</resources>

@@ -54,3 +54,6 @@ def default_paths() -> Paths:
 
 
 MAX_RESUME_BYTES = 10 * 1024 * 1024
+
+# True inside the Android app (Chaquopy). sys.getandroidapilevel exists on all Android Python builds.
+IS_ANDROID = os.environ.get("JOBAGENT_PLATFORM") == "android" or hasattr(__import__("sys"), "getandroidapilevel")

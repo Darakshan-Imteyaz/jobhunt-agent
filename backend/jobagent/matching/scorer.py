@@ -12,7 +12,7 @@ import math
 import re
 from collections import Counter
 
-from rapidfuzz import fuzz
+from ..util.fuzz import fuzz
 
 from ..dedup.fingerprint import tokens
 from ..dedup.normalize import canonical_city, parse_location, title_key

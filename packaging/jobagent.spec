@@ -37,6 +37,6 @@ coll = COLLECT(exe, a.binaries, a.datas, name="JobHuntAgent")
 if sys.platform == "darwin":
     app = BUNDLE(
         coll, name="JobHunt Agent.app", icon=str(ICONS / "icon.icns"), bundle_identifier="app.jobhunt.agent",
-        info_plist={"CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "0.1.0", "NSHighResolutionCapable": True,
+        info_plist={"CFBundleShortVersionString": "0.2.0", "CFBundleVersion": "0.2.0", "NSHighResolutionCapable": True,
                     "LSMinimumSystemVersion": "11.0", "NSHumanReadableCopyright": "MIT License"},
     )

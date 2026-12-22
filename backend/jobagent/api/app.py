@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import os
 import subprocess
 import sys
 import webbrowser
@@ -20,7 +21,7 @@ from .. import APP_NAME, __version__
 from ..ai.hardware import hardware_summary
 from ..ai.provider import AIUnavailable, is_local_url
 from ..ai.tasks import analyze_job
-from ..config import MAX_RESUME_BYTES
+from ..config import IS_ANDROID, MAX_RESUME_BYTES
 from ..connectors.base import FetchContext
 from ..connectors.imports import ImportNeedsText, import_email_file, import_text, import_url
 from ..connectors.search import detect_ats
@@ -96,7 +97,8 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
         prof = a.profiles.active()
         return {"version": __version__, "app_name": APP_NAME, "has_profile": bool(prof), "paused": a.scheduler.paused,
                 "scanning": a.scanner.running, "data_dir": str(a.paths.root), "secret_backend": a.secrets.backend,
-                "ai_enabled": a.ai().enabled, "jobs": a.db.scalar("SELECT COUNT(*) FROM jobs WHERE hidden = 0")}
+                "ai_enabled": a.ai().enabled, "jobs": a.db.scalar("SELECT COUNT(*) FROM jobs WHERE hidden = 0"),
+                "platform": "android" if IS_ANDROID else sys.platform}
 
     @api.get("/api/dashboard")
     async def dashboard():
@@ -917,7 +919,7 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
         if fmt not in ("json", "csv"):
             raise HTTPException(404, "unknown format")
         data = await asyncio.to_thread(backup_svc.export_json if fmt == "json" else backup_svc.export_jobs_csv, a.db)
-        out_dir = Path(user_downloads_dir())
+        out_dir = Path(os.environ.get("JOBAGENT_EXPORT_DIR") or ("" if IS_ANDROID else user_downloads_dir()) or a.paths.root)
         if not out_dir.exists():
             out_dir = a.paths.root
         name = f"jobhunt-export-{utcnow()[:19].replace(':', '').replace('-', '')}.{fmt}"
@@ -973,6 +975,8 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
         if url:
             if not str(url).startswith(("http://", "https://")):
                 raise HTTPException(400, "only http(s) URLs can be opened")
+            if IS_ANDROID:
+                return {"ok": False, "open_in_client": True}  # the Android shell hands the link to the browser
             webbrowser.open(url)
             return {"ok": True}
         folder = data.get("folder")
@@ -980,6 +984,8 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
         if folder not in targets:
             raise HTTPException(400, "unknown folder")
         p = str(targets[folder])
+        if IS_ANDROID:
+            raise HTTPException(400, f"Folders can't be opened on Android. Location: {p}")
         if sys.platform == "darwin":
             subprocess.Popen(["open", p])
         elif sys.platform == "win32":

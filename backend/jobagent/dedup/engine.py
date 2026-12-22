@@ -20,7 +20,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import timedelta
 
-from rapidfuzz import fuzz
+from ..util.fuzz import fuzz
 
 from ..db import Database, dumps, loads, utcnow
 from ..models import IngestResult, NormalizedJob

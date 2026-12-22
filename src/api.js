@@ -54,7 +54,11 @@ export const api = {
   upload: (p, form) => request('POST', p, form, true),
 }
 
-export const openUrl = (url) => api.post('/open', { url }).catch(() => window.open(url, '_blank', 'noopener'))
+// Desktop: the backend opens the system browser. Android: the backend asks the client to navigate,
+// and the app shell hands any non-local URL to the phone's browser.
+export const openUrl = (url) => api.post('/open', { url })
+  .then((r) => { if (r && r.open_in_client) window.location.assign(url) })
+  .catch(() => window.open(url, '_blank', 'noopener'))
 export const openFolder = (folder) => api.post('/open', { folder })
 
 export function qs(obj) {
