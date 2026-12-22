@@ -5,7 +5,7 @@ into one canonical record, explains how well each job matches your resume, monit
 companies, collects publicly listed recruiter contacts, and tracks your applications — all on your own computer, with **no paid
 service or AI subscription required**.
 
-**Website:** https://darakshan-imteyaz.github.io/jobhunt-agent-website/
+**Website:** https://jobhunt-agent.vercel.app/
 
 ## Download
 
