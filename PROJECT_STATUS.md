@@ -28,6 +28,14 @@ in a native pywebview window. SQLite (WAL), deterministic NLP baseline, optional
 - [x] Packaging scripts (PyInstaller spec, macOS dmg script, Windows PowerShell + Inno Setup), icon generator, CI workflow
 - [x] Tests: normalisation, 20 dedup cases, 13 status-monitor cases, resume PDF/DOCX + matching, connectors (mocked), end-to-end API flow
 
+## Release & website (2026-12-22)
+- **Release v0.1.0:** https://github.com/Darakshan-Imteyaz/jobhunt-agent/releases/tag/v0.1.0
+  - Windows: `JobHuntAgent-Windows-x64-Setup.exe` — built by GitHub Actions (windows-latest); silent install → launch → smoke test → uninstall passed in CI.
+  - macOS: `JobHuntAgent-macOS-arm64.zip` — GitHub's macOS arm64 runners were unavailable ("not acquired… capacity constraints"), so built locally on Apple Silicon from the same commit, ad-hoc signed, unzipped and smoke-tested (7/7 checks). `hdiutil` (.dmg) is blocked in the agent environment; the workflow now adds a .dmg to an existing release when re-run (`gh release upload --clobber`).
+  - `SHA256SUMS.txt` verified against downloads from the `latest/download` URLs.
+- **Website:** https://jobhunt-agent.vercel.app (repo https://github.com/Darakshan-Imteyaz/jobhunt-agent-website, Vercel project `jobhunt-agent`, Git-connected → every push to main deploys).
+- Not yet done: notarised macOS build (needs Apple Developer account), Intel-Mac build, test on a physical Windows PC.
+
 ## Test results (2026-12-22, macOS arm64, 8 GB, Python 3.12.16 via uv)
 Setup: `cd backend && ~/Library/Python/3.9/bin/uv venv -p 3.12 .venv && uv pip install -p .venv/bin/python -e ".[dev]"`
 
