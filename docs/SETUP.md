@@ -2,7 +2,7 @@
 
 ## Install (end users)
 
-* **macOS (11+, Apple Silicon):** open `JobHuntAgent-macOS-arm64.dmg`, drag *JobHunt Agent* to Applications. (Intel Macs aren't supported by the released build; run from source.)
+* **macOS (11+, Apple Silicon):** unzip `JobHuntAgent-macOS-arm64.zip` (double-click), drag *JobHunt Agent* to Applications. (Intel Macs aren't supported by the released build; run from source.)
   The build is ad-hoc signed, not notarised: on first launch right-click the app → **Open** → **Open** (or System Settings → Privacy & Security → *Open Anyway*).
 * **Windows 10/11 (64-bit):** run `JobHuntAgent-Windows-x64-Setup.exe` (per-user install, no admin). If SmartScreen warns about an unrecognised app: **More info → Run anyway**. Requires Microsoft Edge WebView2 Runtime, which is preinstalled on Windows 11 and current Windows 10; otherwise install it from Microsoft.
 

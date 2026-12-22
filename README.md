@@ -11,7 +11,7 @@ service or AI subscription required**.
 
 | Platform | Installer |
 |---|---|
-| macOS 11+ (Apple Silicon) | [JobHuntAgent-macOS-arm64.dmg](https://github.com/Darakshan-Imteyaz/jobhunt-agent/releases/latest/download/JobHuntAgent-macOS-arm64.dmg) |
+| macOS 11+ (Apple Silicon) | [JobHuntAgent-macOS-arm64.zip](https://github.com/Darakshan-Imteyaz/jobhunt-agent/releases/latest/download/JobHuntAgent-macOS-arm64.zip) — unzip, drag to Applications |
 | Windows 10/11 (64-bit) | [JobHuntAgent-Windows-x64-Setup.exe](https://github.com/Darakshan-Imteyaz/jobhunt-agent/releases/latest/download/JobHuntAgent-Windows-x64-Setup.exe) |
 
 All versions: [Releases](https://github.com/Darakshan-Imteyaz/jobhunt-agent/releases). Install notes (macOS Gatekeeper, Windows SmartScreen) are in [docs/SETUP.md](docs/SETUP.md).

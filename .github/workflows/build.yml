@@ -79,10 +79,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: artifacts, merge-multiple: true }
       - name: Checksums
-        run: cd artifacts && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: cd artifacts && sha256sum *.dmg *.exe 2>/dev/null > SHA256SUMS-ci.txt; cat SHA256SUMS-ci.txt
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" artifacts/* \
-            --title "JobHunt Agent ${GITHUB_REF_NAME}" --notes-file docs/RELEASE_NOTES.md --latest
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" artifacts/* --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" artifacts/* \
+              --title "JobHunt Agent ${GITHUB_REF_NAME}" --notes-file docs/RELEASE_NOTES.md --latest
+          fi

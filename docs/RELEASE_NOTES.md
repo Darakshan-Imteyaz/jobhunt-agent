@@ -5,7 +5,7 @@ A local-first desktop job-hunting agent for macOS and Windows. Free, no account,
 ### Downloads
 | Platform | File |
 |---|---|
-| macOS 11+ (Apple Silicon M1–M4) | `JobHuntAgent-macOS-arm64.dmg` |
+| macOS 11+ (Apple Silicon M1–M4) | `JobHuntAgent-macOS-arm64.zip` — unzip, then drag **JobHunt Agent** to Applications |
 | Windows 10/11 (64-bit) | `JobHuntAgent-Windows-x64-Setup.exe` |
 
 `SHA256SUMS.txt` contains checksums for both files.
@@ -29,6 +29,7 @@ A local-first desktop job-hunting agent for macOS and Windows. Free, no account,
 
 ### Testing done for this release
 - 73 automated backend tests (dedup, status monitoring, resume parsing, matching, connectors, end-to-end API flows)
-- Both installers are built on GitHub-hosted macOS (arm64) and Windows runners; the packaged app is launched from the installed/mounted location and its local API, bundled UI and database are smoke-tested; on Windows the silent install and uninstall are also verified.
+- Windows installer: built on a GitHub-hosted Windows runner; silently installed, launched from the install location (local API, bundled UI, database, auth checks) and silently uninstalled — all passed.
+- macOS app: GitHub's Apple Silicon runners were unavailable (capacity), so the macOS build was produced from the same commit on a physical Apple Silicon Mac, ad-hoc signed, zipped, then unzipped and smoke-tested (same checks) — all passed. A .dmg will be added when CI capacity allows.
 - Manually verified on a physical Apple Silicon Mac (8 GB): live scans across 13 sources, re-scan deduplication, status checks, company research, ~95 MB memory use.
 - Not yet verified on a physical Windows PC or on Intel Macs (Intel Macs are not supported by this build).
