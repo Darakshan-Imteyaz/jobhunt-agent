@@ -154,6 +154,12 @@ export default function App() {
         </header>
 
         <main className="content" onClick={() => bellOpen && setBellOpen(false)}>
+          {boot.data?.basics_missing?.length > 0 && boot.data?.has_profile && page !== 'profile' && (
+            <div className="alert warn" style={{ marginBottom: 16, alignItems: 'center' }}>
+              <span className="grow">Add your <b>{boot.data.basics_missing.join(', ')}</b> so searches only return jobs in your field and region.</span>
+              <Button size="sm" variant="primary" onClick={() => go('profile')}>Complete profile</Button>
+            </div>
+          )}
           {page === 'dashboard' && <Dashboard {...common} />}
           {['discover', 'recommended', 'saved'].includes(page) && <JobsPage key={page} view={page} {...common} />}
           {page === 'applications' && <Applications {...common} />}

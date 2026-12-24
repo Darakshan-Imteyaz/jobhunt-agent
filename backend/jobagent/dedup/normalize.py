@@ -280,7 +280,7 @@ def parse_location(text: str | None) -> dict:
             continue
         if len(p2) == 2 and out["country"]:
             continue  # "San Francisco, CA" / "Pune, MH": region code after a known city
-        if p2 in COUNTRY_ALIASES and (len(p2) > 2 or text.strip().upper().endswith(p2.upper())):
+        if p2 in COUNTRY_ALIASES and (len(p2) > 2 or out["remote"] or p is parts[-1]):  # "Remote (US)", "Berlin, DE"
             out["country"] = COUNTRY_ALIASES[p2]
             continue
         if p2 in US_STATES and len(parts) > 1:

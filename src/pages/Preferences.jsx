@@ -2,12 +2,8 @@ import { useEffect, useState } from 'react'
 import { Globe2, Plus, Save, Star, Trash2 } from 'lucide-react'
 import { api } from '../api'
 import { Alert, Badge, Button, Confirm, Field, Loading, Switch, TagInput, ToggleChips, useAsync, useToast } from '../components/ui'
-import { timeAgo } from '../components/format'
-
-const COUNTRIES = [['IN', 'India'], ['US', 'United States'], ['GB', 'United Kingdom'], ['DE', 'Germany'], ['NL', 'Netherlands'], ['CA', 'Canada'], ['AU', 'Australia'],
-  ['AE', 'UAE'], ['SG', 'Singapore'], ['IE', 'Ireland'], ['FR', 'France'], ['ES', 'Spain'], ['SE', 'Sweden'], ['CH', 'Switzerland'], ['PL', 'Poland'], ['PT', 'Portugal'],
-  ['JP', 'Japan'], ['NZ', 'New Zealand'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['BR', 'Brazil'], ['MX', 'Mexico'], ['ZA', 'South Africa'], ['PH', 'Philippines'], ['MY', 'Malaysia']]
-const EXP = [['', 'Any'], ['mine', 'Match my profile experience'], ['internship', 'Internship'], ['fresher', 'Fresher'], ['0-1', '0–1 years'], ['1-2', '1–2 years'], ['2-3', '2–3 years'], ['3-5', '3–5 years'], ['5-8', '5–8 years'], ['8+', '8+ years'], ['custom', 'Custom range']]
+import { COUNTRIES, timeAgo } from '../components/format'
+const EXP = [['', 'Use my profile experience (±1 year)'], ['internship', 'Internship'], ['fresher', 'Fresher'], ['0-1', '0–1 years'], ['1-2', '1–2 years'], ['2-3', '2–3 years'], ['3-5', '3–5 years'], ['5-8', '5–8 years'], ['8+', '8+ years'], ['custom', 'Custom range']]
 const PRESET = { internship: [0, 0.5], fresher: [0, 1], '0-1': [0, 1], '1-2': [1, 2], '2-3': [2, 3], '3-5': [3, 5], '5-8': [5, 8], '8+': [8, null] }
 const SCHEDULES = [[0, 'Manual only'], [30, 'Every 30 minutes'], [60, 'Every hour'], [360, 'Every 6 hours'], [720, 'Every 12 hours'], [1440, 'Daily']]
 
@@ -73,7 +69,8 @@ export default function Preferences({ onChanged, taxonomy }) {
         <div className="card card-body col-3">
           <h3>Search</h3>
           <Field label="Name"><input className="input" value={sp.name} onChange={(e) => setSp({ ...sp, name: e.target.value })} /></Field>
-          <Field label="Roles to search" hint="Leave empty to use the target roles from your profile.">
+          <Field label="Job titles to search" hint="Leave empty to use the job titles from your profile (recommended).">
+
             <TagInput value={prefs.roles} onChange={(v) => setP('roles', v)} suggestions={taxonomy?.roles || []} placeholder="e.g. React Developer" />
           </Field>
           <Field label="Must include keywords (any)"><TagInput value={prefs.keywords} onChange={(v) => setP('keywords', v)} tone="" /></Field>
@@ -82,8 +79,9 @@ export default function Preferences({ onChanged, taxonomy }) {
         </div>
         <div className="card card-body col-3">
           <h3><Globe2 size={16} style={{ verticalAlign: -3 }} /> Locations</h3>
-          <Switch checked={prefs.locations.worldwide} onChange={(v) => setLoc('worldwide', v)} label="Worldwide (no location restriction)" />
-          <Field label="Countries" hint={prefs.locations.worldwide ? 'Optional: preferred countries rank higher.' : 'Only jobs in these countries (plus allowed remote jobs).'}>
+          <p className="small text-2">Leave empty to use the region from <b>Resume &amp; profile → Job search basics</b>. Set places here only to override it for this search.</p>
+          <Field label="Countries" hint="Only jobs in these countries (plus allowed remote jobs).">
+
             <ToggleChips options={COUNTRIES} value={prefs.locations.countries} onChange={(v) => setLoc('countries', v)} />
           </Field>
           <Field label="Cities" hint="Spelling variants are understood (Bengaluru = Bangalore, Gurugram = Gurgaon, Bombay = Mumbai…).">
@@ -91,9 +89,9 @@ export default function Preferences({ onChanged, taxonomy }) {
           </Field>
           <Field label="Remote jobs">
             <select className="select" value={prefs.locations.remote_scope} onChange={(e) => setLoc('remote_scope', e.target.value)}>
-              <option value="worldwide">Include remote jobs open worldwide</option>
-              <option value="countries">Include remote jobs only within my countries</option>
-              <option value="none">Don't include remote jobs outside my locations</option>
+              <option value="countries">Include remote jobs open to my countries</option>
+              <option value="worldwide">Include remote jobs from anywhere</option>
+              <option value="none">Don't include remote jobs</option>
             </select>
           </Field>
         </div>

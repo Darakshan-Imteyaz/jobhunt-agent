@@ -18,20 +18,22 @@ log = logging.getLogger(__name__)
 
 EDITABLE = {"name", "email", "phone", "location", "links", "headline", "summary", "total_experience_years", "seniority",
             "skills", "soft_skills", "target_roles", "experience", "education", "certifications", "projects", "achievements",
-            "industries", "languages"}
+            "industries", "languages", "locations", "avoid_internships"}
+# The "job search basics" the user confirms; carried over when another resume version is uploaded.
+BASICS = ("target_roles", "locations", "avoid_internships")
 
 
 def profile_from_parsed(parsed: dict) -> dict:
     skills = list(dict.fromkeys((parsed["skills"].get("technical") or []) + (parsed["skills"].get("tools") or [])))
+    # Search for the job titles actually on the resume; other suggestions are offered, not auto-enabled.
     roles = []
-    if parsed.get("current_title"):
-        roles.append({"title": parsed["current_title"], "enabled": True, "origin": "resume"})
-    for r in parsed.get("suggested_roles", [])[:5]:
-        if r["title"].lower() not in {x["title"].lower() for x in roles}:
-            roles.append({"title": r["title"], "enabled": len(roles) < 3, "origin": "ai" if r.get("ai") else "suggested",
-                          "reason": r.get("reason")})
+    for t in ([parsed.get("current_title")] if parsed.get("current_title") else []) + list(parsed.get("titles") or []):
+        if t and t.lower() not in {x["title"].lower() for x in roles} and len(roles) < 3:
+            roles.append({"title": t, "enabled": True, "origin": "resume"})
     return {
-        "name": parsed.get("name"), "email": parsed.get("email"), "phone": parsed.get("phone"), "location": None,
+        "name": parsed.get("name"), "email": parsed.get("email"), "phone": parsed.get("phone"), "location": parsed.get("location"),
+        "locations": parsed.get("locations") or {"countries": [], "cities": [], "remote": "my_countries", "anywhere": False},
+        "avoid_internships": False,
         "links": parsed.get("links") or {}, "headline": parsed.get("current_title"), "summary": parsed.get("summary") or parsed.get("ai_summary") or "",
         "total_experience_years": parsed.get("total_experience_years"), "seniority": parsed.get("seniority"),
         "skills": skills, "soft_skills": parsed["skills"].get("soft") or [], "target_roles": roles,
@@ -61,6 +63,21 @@ def sanitize_profile(data: dict) -> dict:
                 roles.append({"title": t, "enabled": bool(r.get("enabled", True)), "origin": r.get("origin", "user"),
                               "reason": r.get("reason")})
         out["target_roles"] = roles[:30]
+    if "locations" in out:
+        from ..dedup.normalize import country_code
+
+        loc = out["locations"] if isinstance(out["locations"], dict) else {}
+        countries = []
+        for c in loc.get("countries") or []:
+            code = country_code(str(c)) or (str(c).upper() if len(str(c)) == 2 else None)
+            if code and code not in countries:
+                countries.append(code)
+        cities = list(dict.fromkeys(str(c).strip()[:60] for c in loc.get("cities") or [] if str(c).strip()))[:20]
+        out["locations"] = {"countries": countries[:30], "cities": cities,
+                            "remote": loc.get("remote") if loc.get("remote") in ("my_countries", "none", "any") else "my_countries",
+                            "anywhere": bool(loc.get("anywhere")) and not countries and not cities}
+    if "avoid_internships" in out:
+        out["avoid_internships"] = bool(out["avoid_internships"])
     if out.get("total_experience_years") not in (None, ""):
         try:
             out["total_experience_years"] = max(0.0, min(60.0, float(out["total_experience_years"])))
@@ -101,15 +118,24 @@ class ProfileService:
         except OSError:
             pass
         now = utcnow()
+        data_new = profile_from_parsed(parsed)
+        prev = self.active()
+        if prev:  # keep what the user already confirmed — uploading a new resume must not reset it
+            for k in BASICS:
+                if prev.get(k):
+                    data_new[k] = prev[k]
+            if prev.get("user_edited") and prev.get("total_experience_years") is not None:
+                data_new["total_experience_years"] = prev["total_experience_years"]
         with self.db.transaction():
             first = self.db.scalar("SELECT COUNT(*) FROM resumes") == 0
             rid = self.db.insert("resumes", {
                 "label": (label or Path(filename).stem)[:120], "filename": Path(filename).name[:200], "file_hash": fhash,
                 "stored_path": str(stored), "mime": kind, "text": text, "parsed_json": dumps(parsed),
                 "parse_method": parsed.get("method", "algorithmic"), "is_active": 1 if first else 0, "created_at": now})
-            pid = self.db.insert("profiles", {"resume_id": rid, "data_json": dumps(profile_from_parsed(parsed)), "version": 1,
-                                              "is_active": 1 if first else 0, "created_at": now, "updated_at": now})
-        return {"resume_id": rid, "profile_id": pid, "duplicate": False, "method": parsed.get("method"), "note": ai_note, "activated": first}
+            pid = self.db.insert("profiles", {"resume_id": rid, "data_json": dumps(data_new), "version": 1,
+                                              "is_active": 0, "created_at": now, "updated_at": now})
+        self.activate(pid)  # the newest resume is the one searches use
+        return {"resume_id": rid, "profile_id": pid, "duplicate": False, "method": parsed.get("method"), "note": ai_note, "activated": True}
 
     def active(self) -> dict | None:
         row = self.db.one("SELECT * FROM profiles WHERE is_active = 1 ORDER BY id DESC LIMIT 1")

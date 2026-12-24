@@ -9,6 +9,7 @@ import re
 from datetime import date
 
 from ..nlp.extract import (
+    canonical_skill,
     EMAIL_RE,
     URL_RE,
     extract_phones,
@@ -24,7 +25,12 @@ SECTION_HEADERS = {
     "summary": ["summary", "professional summary", "profile", "about me", "objective", "career objective", "professional profile", "overview"],
     "experience": ["experience", "work experience", "professional experience", "employment history", "work history", "employment", "career history", "internships", "internship", "relevant experience"],
     "education": ["education", "academic background", "academics", "educational qualifications", "qualifications", "academic qualifications"],
-    "skills": ["skills", "technical skills", "core competencies", "key skills", "competencies", "technologies", "tech stack", "tools", "skills & tools", "areas of expertise", "expertise", "skill set", "it skills"],
+    "skills": ["skills", "technical skills", "core competencies", "key skills", "competencies", "technologies", "tech stack", "tools", "skills & tools",
+               "areas of expertise", "expertise", "skill set", "it skills", "skills and tools", "tools and technologies", "tools & technologies",
+               "technical expertise", "technical proficiencies", "technical proficiency", "programming languages", "languages and frameworks",
+               "frameworks", "software", "software skills", "core skills", "key competencies", "professional skills", "computer skills",
+               "skills summary", "skills & abilities", "skills and abilities", "technical stack", "tech skills", "relevant skills", "skills highlights",
+               "functional skills", "domain skills", "skills & expertise", "skills and expertise", "hard skills", "soft skills"],
     "projects": ["projects", "personal projects", "academic projects", "key projects", "selected projects"],
     "certifications": ["certifications", "certificates", "licenses", "licenses & certifications", "courses", "training", "certifications & training"],
     "achievements": ["achievements", "awards", "honors", "honours", "accomplishments", "awards & achievements"],
@@ -73,8 +79,15 @@ def _header_of(line: str) -> str | None:
     return None
 
 
+# "Skills: Python, SQL" / "Technologies used: React, Node" / "Tools - Excel, Tableau" anywhere in the resume
+_INLINE_SKILLS = re.compile(
+    r"^\s*[•\-*▪●]?\s*(technical skills|key skills|core skills|skills|tools(?:\s*(?:&|and)\s*technologies)?|technologies(?:\s+used)?|"
+    r"tech(?:nology)?\s*stack|frameworks?(?:\s*(?:&|and)\s*libraries)?|libraries|programming languages|databases?|cloud|devops|"
+    r"software|platforms|environment|soft skills|competencies|expertise)\s*[:\-–|]\s*(.{3,})$", re.I)
+
+
 def split_resume_sections(text: str) -> dict[str, str]:
-    out: dict[str, list[str]] = {"header": []}
+    out: dict[str, list[str]] = {"header": [], "skills": []}
     cur = "header"
     for line in text.splitlines():
         h = _header_of(line)
@@ -82,8 +95,79 @@ def split_resume_sections(text: str) -> dict[str, str]:
             cur = h
             out.setdefault(cur, [])
             continue
+        m = _INLINE_SKILLS.match(line)
+        if m and cur != "skills":
+            out["skills"].append(m.group(2))  # copy into skills; keep the line in its own section too
         out.setdefault(cur, []).append(line)
     return {k: "\n".join(v).strip() for k, v in out.items()}
+
+
+_PROTECT = {"ci/cd": "CI-CD-SLASH", "ui/ux": "UI-UX-SLASH", "a/b": "A-B-SLASH", "tcp/ip": "TCP-IP-SLASH", "pl/sql": "PL-SQL-SLASH",
+            "i/o": "I-O-SLASH", "r&d": "R-AND-D", "b2b": "B2B", "c/c++": "C, C++"}
+_LIST_NOISE = re.compile(r"^(proficient (in|with)|familiar with|knowledge of|working knowledge of|experience (in|with)|expertise in|expert in|"
+                         r"hands[- ]on( experience)?( in| with)?|basics? of|good|strong|basic|intermediate|advanced|excellent|fluent in|skilled in)\s+", re.I)
+_NOT_SKILLS = {"etc", "others", "other", "and", "various", "tools", "technologies", "technology", "skills", "skill", "languages", "frameworks",
+               "libraries", "databases", "platforms", "soft skills", "technical skills", "software", "concepts", "basics", "misc", "miscellaneous",
+               "core", "key", "proficient", "intermediate", "advanced", "beginner", "expert", "na", "n/a", "including", "such as"}
+
+
+def skills_from_list(text: str) -> list[str]:
+    """Every item of a skills list, including skills the taxonomy doesn't know.
+
+    Handles "Languages: Python, Java", bullets, pipes, slashes ("HTML/CSS") and parentheses ("JavaScript (ES6, React)").
+    """
+    if not text:
+        return []
+    t = text
+    for k, v in _PROTECT.items():
+        t = re.sub(re.escape(k), v, t, flags=re.I)
+    t = re.sub(r"[()\[\]{}]", ",", t)
+    t = t.replace("/", ",")
+    items: list[str] = []
+    for raw in re.split(r"[,;|•·▪●◦►✓\n\t]+|\s+-\s+|\s+and\s+|\s+&\s+", t):
+        it = raw.strip(" .:-–*\"'")
+        if ":" in it:  # "Languages: Python" → "Python"
+            label, _, rest = it.partition(":")
+            it = rest.strip() if len(label.split()) <= 4 else it
+        it = _LIST_NOISE.sub("", it).strip(" .:-–")
+        for k, v in _PROTECT.items():
+            it = it.replace(v, k.upper() if len(k) <= 5 else k.title())
+        if not it or it.lower() in _NOT_SKILLS:
+            continue
+        if not re.search(r"[A-Za-z]", it) or len(it) > 40 or len(it.split()) > 4:
+            continue
+        if re.fullmatch(r"(19|20)\d{2}|\d+(\.\d+)?\+?\s*(years?|yrs?)?", it, re.I):
+            continue
+        if re.search(r"\b(i|we|my|our|was|were|responsible|developed|worked|using)\b", it, re.I):
+            continue  # a sentence fragment, not a skill
+        items.append(it)
+    out: list[str] = []
+    seen: set[str] = set()
+    for it in items:
+        canon = canonical_skill(it)
+        key = canon.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(canon)
+    return out
+
+
+def _resume_location(header: str) -> tuple[str | None, dict]:
+    """City / country written near the top of the resume (used to pre-fill the region)."""
+    from ..dedup.normalize import CITY_COUNTRY, canonical_city, country_code
+
+    for line in header.splitlines()[:12]:
+        for part in re.split(r"[|•·,;]+|\s{2,}", line):
+            p = part.strip(" .")
+            if not p or "@" in p or re.search(r"\d{3}", p) or len(p) > 40:
+                continue
+            city = canonical_city(p)
+            if city in CITY_COUNTRY:
+                return p, {"countries": [CITY_COUNTRY[city]], "cities": [p], "remote": "my_countries", "anywhere": False}
+            code = country_code(p)
+            if code and len(p) > 3:
+                return p, {"countries": [code], "cities": [], "remote": "my_countries", "anywhere": False}
+    return None, {}
 
 
 def _to_month(mon: str | None, mnum: str | None, year: str | None, yonly: str | None) -> tuple[int, int] | None:
@@ -241,7 +325,8 @@ def parse_resume(text: str, today: date | None = None) -> dict:
     skills_text = secs.get("skills", "")
     skills_strict = extract_skills(text)
     skills_section = extract_skills(skills_text, allow_weak=True) if skills_text else []
-    all_sk = list(dict.fromkeys(skills_section + skills_strict))
+    listed = skills_from_list(skills_text)  # everything the candidate listed, known to the taxonomy or not
+    all_sk = list(dict.fromkeys(skills_section + listed + skills_strict))
     technical = [s for s in all_sk if not is_soft_skill(s) and skill_category(s) != "Tools"]
     tools = [s for s in all_sk if skill_category(s) == "Tools"]
     soft = [s for s in all_sk if is_soft_skill(s)]
@@ -288,11 +373,14 @@ def parse_resume(text: str, today: date | None = None) -> dict:
         paras = [p.strip() for p in secs.get("header", "").split("\n\n") if len(p.strip()) > 120]
         summary = paras[0] if paras else ""
     phones = extract_phones(secs.get("header", "") or text[:600])
+    location, locations = _resume_location(secs.get("header", "") or text[:800])
 
     return {
         "name": _name(secs.get("header", ""), text),
         "email": emails[0] if emails else None,
         "phone": phones[0] if phones else None,
+        "location": location,
+        "locations": locations,
         "links": links,
         "summary": summary[:1500],
         "current_title": titles[0] if titles else None,

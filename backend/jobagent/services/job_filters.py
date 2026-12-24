@@ -16,7 +16,7 @@ EXPERIENCE_PRESETS = {
     "internship": (0, 0.5), "fresher": (0, 1), "0-1": (0, 1), "1-2": (1, 2), "2-3": (2, 3), "3-5": (3, 5),
     "5-8": (5, 8), "8+": (8, None),
 }
-MY_EXPERIENCE_TOLERANCE = 1.5  # a 3.4-year profile still sees "1–2 years" roles
+MY_EXPERIENCE_TOLERANCE = 1.0  # one year above or below your experience still counts
 
 
 def location_clause(text: str | None) -> tuple[str, list]:
@@ -59,7 +59,7 @@ def parse_experience(spec: str | None, my_years: float | None) -> tuple[float, f
     if spec == "mine":
         if my_years is None:
             return None
-        return max(0.0, my_years - MY_EXPERIENCE_TOLERANCE), my_years + 0.5
+        return max(0.0, my_years - MY_EXPERIENCE_TOLERANCE), my_years + MY_EXPERIENCE_TOLERANCE
     if spec in EXPERIENCE_PRESETS:
         return EXPERIENCE_PRESETS[spec]
     m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)?\s*", spec)

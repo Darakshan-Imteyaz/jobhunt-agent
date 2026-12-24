@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Brain, Check, FilePlus2, FileText, Plus, Save, Trash2, Upload, X } from 'lucide-react'
+import { Brain, Check, FilePlus2, FileText, MapPin, Plus, Save, Target, Trash2, Upload, X } from 'lucide-react'
 import { api } from '../api'
-import { Alert, Badge, Button, Confirm, Empty, Field, Loading, TagInput, useAsync, useToast } from '../components/ui'
-import { fmtDate } from '../components/format'
+import { Alert, Badge, Button, Confirm, Empty, Field, Loading, Switch, TagInput, ToggleChips, useAsync, useToast } from '../components/ui'
+import { COUNTRIES, fmtDate } from '../components/format'
 
 const LEVELS = ['internship', 'entry', 'junior', 'mid', 'senior', 'lead', 'manager', 'director']
 
@@ -45,6 +45,7 @@ export default function Profile({ onChanged, taxonomy }) {
       resumes.reload(true)
       if (r.profile_id) setPid(r.profile_id)
       onChanged?.()
+      setTimeout(() => document.getElementById('basics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400)
     } catch (e) {
       toast(e.message, 'error')
     } finally {
@@ -154,60 +155,98 @@ function ProfileEditor({ p, upd, taxonomy }) {
     setNewRole('')
   }
   const suggested = (p.suggested_roles || []).filter((s) => !roles.some((r) => r.title.toLowerCase() === s.title.toLowerCase()))
+  const loc = p.locations || { countries: [], cities: [], remote: 'my_countries', anywhere: false }
+  const setLoc = (patch) => upd('locations', { ...loc, ...patch, ...((patch.countries?.length || patch.cities?.length) ? { anywhere: false } : {}) })
+  const missing = []
+  if (!roles.some((r) => r.enabled && r.title.trim())) missing.push('job titles')
+  if (!(loc.anywhere || loc.countries?.length || loc.cities?.length)) missing.push('region')
+  if (p.total_experience_years === null || p.total_experience_years === undefined || p.total_experience_years === '') missing.push('experience')
   return (
     <div className="col-4">
-      <div className="card">
-        <div className="card-head"><h3>Target roles</h3><span className="small muted">Enabled roles are used to search every source</span></div>
-        <div className="card-body col-3">
-          {roles.length === 0 && <Alert kind="warn">Add at least one target role — searches are built from these.</Alert>}
-          <div className="chips">
-            {roles.map((r, i) => (
-              <span key={r.title} className={`chip ${r.enabled ? 'on' : ''}`} title={r.reason || ''}>
-                <input type="checkbox" checked={r.enabled} aria-label={`Use ${r.title}`} style={{ accentColor: 'var(--brand)' }}
-                  onChange={(e) => upd('target_roles', roles.map((x, j) => (j === i ? { ...x, enabled: e.target.checked } : x)))} />
-                <input value={r.title} aria-label="Role title" style={{ border: 0, background: 'transparent', width: `${Math.max(8, r.title.length + 1)}ch`, fontWeight: 600, color: 'inherit' }}
-                  onChange={(e) => upd('target_roles', roles.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
-                <button onClick={() => upd('target_roles', roles.filter((_, j) => j !== i))} aria-label={`Remove ${r.title}`}><X size={12} /></button>
-              </span>
-            ))}
-          </div>
-          <div className="row">
-            <input className="input" list="role-list" placeholder="Add a role, e.g. Data Analyst, HR Executive, Product Manager…" value={newRole}
-              onChange={(e) => setNewRole(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addRole(newRole)} />
-            <datalist id="role-list">{(taxonomy?.roles || []).map((r) => <option key={r} value={r} />)}</datalist>
-            <Button icon={Plus} onClick={() => addRole(newRole)}>Add</Button>
-          </div>
-          {suggested.length > 0 && (
-            <div>
-              <div className="section-title">Suggested from your resume</div>
+      <div className="card" id="basics" style={missing.length ? { borderColor: 'var(--amber)' } : undefined}>
+        <div className="card-head">
+          <div className="row"><Target size={16} /><h3>Job search basics</h3></div>
+          {missing.length ? <Badge tone="amber">Missing: {missing.join(', ')}</Badge> : <Badge tone="green" icon={Check}>Complete</Badge>}
+        </div>
+        <div className="card-body col-4">
+          <p className="small text-2">Every search uses these: only jobs with <b>your job titles</b>, in <b>your region</b>, within <b>±1 year</b> of your experience are shown.</p>
+
+          <Field label="1. Job titles you want" hint="Jobs must match one of these titles (Developer = Engineer, Sr./Junior ignored). Add every title you'd apply for.">
+            <div className="chips">
+              {roles.map((r, i) => (
+                <span key={r.title + i} className={`chip ${r.enabled ? 'on' : ''}`} title={r.reason || ''}>
+                  <input type="checkbox" checked={r.enabled} aria-label={`Use ${r.title}`} style={{ accentColor: 'var(--brand)' }}
+                    onChange={(e) => upd('target_roles', roles.map((x, j) => (j === i ? { ...x, enabled: e.target.checked } : x)))} />
+                  <input value={r.title} aria-label="Job title" style={{ border: 0, background: 'transparent', width: `${Math.max(8, r.title.length + 1)}ch`, fontWeight: 600, color: 'inherit' }}
+                    onChange={(e) => upd('target_roles', roles.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
+                  <button onClick={() => upd('target_roles', roles.filter((_, j) => j !== i))} aria-label={`Remove ${r.title}`}><X size={12} /></button>
+                </span>
+              ))}
+            </div>
+            <div className="row">
+              <input className="input" list="role-list" placeholder="Type a job title, e.g. HR Executive, Data Analyst, Sales Manager…" value={newRole}
+                onChange={(e) => setNewRole(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addRole(newRole)} />
+              <datalist id="role-list">{(taxonomy?.roles || []).map((r) => <option key={r} value={r} />)}</datalist>
+              <Button icon={Plus} onClick={() => addRole(newRole)}>Add</Button>
+            </div>
+            {suggested.length > 0 && (
               <div className="chips">
-                {suggested.map((s) => (
-                  <span key={s.title} className="chip toggle-chip" onClick={() => addRole(s.title)} title={s.reason || ''}>
-                    <Plus size={12} />{s.title}{s.score != null && <span className="tiny muted">{Math.round(s.score * 100)}%</span>}{s.ai && <Badge tone="brand">AI</Badge>}
-                  </span>
+                <span className="tiny muted">Ideas from your resume:</span>
+                {suggested.slice(0, 6).map((s) => (
+                  <span key={s.title} className="chip toggle-chip" onClick={() => addRole(s.title)} title={s.reason || ''}><Plus size={12} />{s.title}</span>
                 ))}
               </div>
+            )}
+          </Field>
+
+          <Field label="2. Region" hint="Only jobs in these places are shown. A country includes all its cities; a city alone means just that city.">
+            <div className="col-3">
+              <label className="check">
+                <input type="checkbox" checked={!!loc.anywhere} onChange={(e) => setLoc({ anywhere: e.target.checked, ...(e.target.checked ? { countries: [], cities: [] } : {}) })} />
+                Anywhere in the world (no region restriction)
+              </label>
+              {!loc.anywhere && (
+                <>
+                  <ToggleChips options={COUNTRIES} value={loc.countries || []} onChange={(v) => setLoc({ countries: v })} />
+                  <div className="row" style={{ alignItems: 'flex-start' }}>
+                    <MapPin size={16} style={{ marginTop: 9 }} />
+                    <div className="grow"><TagInput value={loc.cities || []} onChange={(v) => setLoc({ cities: v })} tone="" placeholder="Cities, e.g. Pune, Bengaluru, Dubai (spelling variants understood)" /></div>
+                  </div>
+                  <select className="select" value={loc.remote || 'my_countries'} onChange={(e) => setLoc({ remote: e.target.value })} style={{ maxWidth: 460 }}>
+                    <option value="my_countries">Also show remote jobs open to my country</option>
+                    <option value="none">Don't show remote jobs</option>
+                    <option value="any">Show remote jobs from anywhere</option>
+                  </select>
+                </>
+              )}
             </div>
-          )}
+          </Field>
+
+          <div className="grid-2">
+            <Field label="3. Years of experience" hint="Jobs asking for up to 1 year more or less than this still match.">
+              <input className="input" type="number" min="0" max="60" step="0.5" value={p.total_experience_years ?? ''} style={{ maxWidth: 180 }}
+                onChange={(e) => upd('total_experience_years', e.target.value === '' ? null : Number(e.target.value))} />
+            </Field>
+            <Field label="4. Internships" hint="Hides intern, trainee, apprentice, co-op, working-student and similar roles — permanently, until you switch it off.">
+              <Switch checked={!!p.avoid_internships} onChange={(v) => upd('avoid_internships', v)} label="Never show internships" />
+            </Field>
+          </div>
         </div>
       </div>
 
       <div className="grid-2">
         <div className="card card-body col-3">
-          <h3>Basics</h3>
+          <h3>Personal details</h3>
           <div className="grid-2">
             <Field label="Name"><input className="input" value={p.name || ''} onChange={(e) => upd('name', e.target.value)} /></Field>
             <Field label="Headline / current title"><input className="input" value={p.headline || ''} onChange={(e) => upd('headline', e.target.value)} /></Field>
-            <Field label="Total experience (years)" hint="Calculated from your work history — correct it if needed.">
-              <input className="input" type="number" min="0" max="60" step="0.5" value={p.total_experience_years ?? ''} onChange={(e) => upd('total_experience_years', e.target.value === '' ? null : Number(e.target.value))} />
-            </Field>
             <Field label="Seniority">
               <select className="select" value={p.seniority || ''} onChange={(e) => upd('seniority', e.target.value || null)}>
                 <option value="">Not set</option>{LEVELS.map((l) => <option key={l} value={l}>{l[0].toUpperCase() + l.slice(1)}</option>)}
               </select>
             </Field>
             <Field label="E-mail"><input className="input" value={p.email || ''} onChange={(e) => upd('email', e.target.value)} /></Field>
-            <Field label="Location"><input className="input" value={p.location || ''} onChange={(e) => upd('location', e.target.value)} /></Field>
+            <Field label="Phone"><input className="input" value={p.phone || ''} onChange={(e) => upd('phone', e.target.value)} /></Field>
           </div>
           <Field label="Professional summary"><textarea className="textarea" rows={5} value={p.summary || ''} onChange={(e) => upd('summary', e.target.value)} /></Field>
           <p className="tiny muted">Analysis: {p.analysis_method === 'ai-assisted' ? `AI-assisted (${p.ai_model})` : p.analysis_method === 'manual' ? 'manual' : 'algorithmic (no AI)'}{p.user_edited ? ' · edited by you' : ''}</p>

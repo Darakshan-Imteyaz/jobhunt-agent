@@ -24,6 +24,11 @@ export const APP_STATUS = {
 export const APP_ORDER = ['saved', 'interested', 'applied', 'assessment', 'interview', 'offer', 'selected', 'rejected', 'not_interested', 'expired', 'new']
 
 export const WORK_MODE = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' }
+
+export const COUNTRIES = [['IN', 'India'], ['US', 'United States'], ['GB', 'United Kingdom'], ['DE', 'Germany'], ['NL', 'Netherlands'], ['CA', 'Canada'],
+  ['AU', 'Australia'], ['AE', 'UAE'], ['SG', 'Singapore'], ['IE', 'Ireland'], ['FR', 'France'], ['ES', 'Spain'], ['SE', 'Sweden'], ['CH', 'Switzerland'],
+  ['PL', 'Poland'], ['PT', 'Portugal'], ['JP', 'Japan'], ['NZ', 'New Zealand'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['BR', 'Brazil'], ['MX', 'Mexico'],
+  ['ZA', 'South Africa'], ['PH', 'Philippines'], ['MY', 'Malaysia']]
 export const EMP_TYPE = { full_time: 'Full-time', part_time: 'Part-time', contract: 'Contract', freelance: 'Freelance', internship: 'Internship', temporary: 'Temporary' }
 
 export function timeAgo(iso) {

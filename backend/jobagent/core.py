@@ -70,6 +70,16 @@ class App:
 
     async def start(self) -> None:
         self.scheduler.start()
+        # Re-evaluate jobs whose match data is stale (e.g. after an update or a profile change) without blocking startup.
+        asyncio.get_running_loop().run_in_executor(None, self._rescore_quietly)
+
+    def _rescore_quietly(self) -> None:
+        try:
+            n = self.scanner.rescore_all()
+            if n:
+                log.info("re-evaluated %s jobs at startup", n)
+        except Exception:  # noqa: BLE001
+            log.exception("startup re-evaluation failed")
 
     async def shutdown(self) -> None:
         self.scanner.cancel()

@@ -16,7 +16,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def utcnow() -> str:
@@ -54,10 +54,19 @@ class Database:
     def migrate(self) -> None:
         with self._lock:
             ver = self._conn.execute("PRAGMA user_version").fetchone()[0]
-            if ver < 1:
+            if ver < 1:  # fresh database: schema.sql is always the latest schema
                 sql = resources.files("jobagent").joinpath("schema.sql").read_text(encoding="utf-8")
                 self._conn.executescript(sql)
                 self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                return
+            if ver < 2:  # v0.3: per-job "matches the user's titles / region / experience" flag
+                cols = {r[1] for r in self._conn.execute("PRAGMA table_info(jobs)")}
+                if "profile_match" not in cols:
+                    self._conn.execute("ALTER TABLE jobs ADD COLUMN profile_match INTEGER")
+                if "profile_mismatch" not in cols:
+                    self._conn.execute("ALTER TABLE jobs ADD COLUMN profile_mismatch TEXT")
+                self._conn.execute("UPDATE jobs SET match_profile_version = NULL")  # force a re-evaluation
+                self._conn.execute("PRAGMA user_version = 2")
 
     def close(self) -> None:
         with self._lock:

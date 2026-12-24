@@ -15,17 +15,21 @@ const VIEWS = {
 const LOCATION_SUGGESTIONS = ['India', 'Remote', 'Bangalore', 'Hyderabad', 'Pune', 'Mumbai', 'Delhi', 'Gurgaon', 'Noida', 'Chennai', 'Kolkata',
   'Ahmedabad', 'Jaipur', 'Kochi', 'Chandigarh', 'Indore', 'Coimbatore', 'United States', 'United Kingdom', 'Germany', 'Netherlands', 'Canada',
   'Australia', 'UAE', 'Dubai', 'Singapore', 'London', 'Berlin', 'Amsterdam', 'Toronto', 'New York', 'San Francisco']
-const EXPERIENCE_OPTIONS = [['', 'Any experience'], ['mine', 'Match my experience'], ['fresher', 'Fresher (0–1 yrs)'], ['0-1', '0–1 years'],
+const EXPERIENCE_OPTIONS = [['', 'Any experience'], ['mine', 'Match my experience (±1 yr)'], ['fresher', 'Fresher (0–1 yrs)'], ['0-1', '0–1 years'],
   ['1-2', '1–2 years'], ['2-3', '2–3 years'], ['3-5', '3–5 years'], ['5-8', '5–8 years'], ['8+', '8+ years']]
 
-// Location & experience are remembered across views and app restarts.
-const saved = (() => { try { return JSON.parse(localStorage.getItem('jobFilters') || '{}') } catch { return {} } })()
+// Location, experience and the profile-match toggle are remembered across views and app restarts.
+// Read on every mount (not once at import), otherwise switching pages brought back stale values.
+const loadSaved = () => { try { return JSON.parse(localStorage.getItem('jobFilters') || '{}') } catch { return {} } }
 
 export default function JobsPage({ view, onOpenJob, refreshKey, onChanged, go, scanning, onScan }) {
   const toast = useToast()
-  const [filters, setFilters] = useState({ q: '', status: '', source: '', work_mode: '', kind: '', employment_type: '', min_score: '', new_only: false,
-    include_closed: false, sort: view === 'recommended' ? 'score' : 'newest', location: saved.location || '', experience: saved.experience || '',
-    include_unknown_exp: saved.include_unknown_exp ?? true })
+  const [filters, setFilters] = useState(() => {
+    const saved = loadSaved()
+    return { q: '', status: '', source: '', work_mode: '', kind: '', employment_type: '', min_score: '', new_only: false,
+      include_closed: false, sort: view === 'recommended' ? 'score' : 'newest', location: saved.location || '', experience: saved.experience || '',
+      include_unknown_exp: saved.include_unknown_exp ?? true, profile_only: saved.profile_only ?? true }
+  })
   const [page, setPage] = useState(1)
   const [importing, setImporting] = useState(false)
   const [q, setQ] = useState('')
@@ -35,10 +39,12 @@ export default function JobsPage({ view, onOpenJob, refreshKey, onChanged, go, s
     return () => clearTimeout(t)
   }, [q, loc])
   useEffect(() => {
-    localStorage.setItem('jobFilters', JSON.stringify({ location: filters.location, experience: filters.experience, include_unknown_exp: filters.include_unknown_exp }))
-  }, [filters.location, filters.experience, filters.include_unknown_exp])
+    localStorage.setItem('jobFilters', JSON.stringify({ location: filters.location, experience: filters.experience,
+      include_unknown_exp: filters.include_unknown_exp, profile_only: filters.profile_only }))
+  }, [filters.location, filters.experience, filters.include_unknown_exp, filters.profile_only])
   useEffect(() => setPage(1), [filters, view])
-  const query = { view, page, page_size: 25, ...filters, include_unknown_exp: filters.include_unknown_exp ? '' : 'false' }
+  const query = { view, page, page_size: 25, ...filters, include_unknown_exp: filters.include_unknown_exp ? '' : 'false',
+    profile_only: filters.profile_only && view !== 'recommended' ? 'true' : '' }
   const { data, error, loading, reload } = useAsync(() => api.get(`/jobs${qs(query)}`), [view, page, filters, refreshKey])
   const myYears = data?.my_experience_years
   const meta = VIEWS[view]
@@ -86,7 +92,7 @@ export default function JobsPage({ view, onOpenJob, refreshKey, onChanged, go, s
         </div>
         <select className="select" style={{ width: 190 }} value={filters.experience} onChange={set('experience')} aria-label="Experience">
           {EXPERIENCE_OPTIONS.map(([v, l]) => (
-            <option key={v} value={v}>{v === 'mine' ? (myYears != null ? `Match my experience (${myYears} yrs)` : 'Match my experience (set it in Profile)') : l}</option>
+            <option key={v} value={v}>{v === 'mine' ? (myYears != null ? `Match my experience (${myYears} ±1 yrs)` : 'Match my experience (set it in Profile)') : l}</option>
           ))}
         </select>
         {filters.experience && (
@@ -116,6 +122,11 @@ export default function JobsPage({ view, onOpenJob, refreshKey, onChanged, go, s
         <select className="select" style={{ width: 140 }} value={filters.sort} onChange={set('sort')} aria-label="Sort">
           <option value="newest">Newest found</option><option value="score">Best match</option><option value="posted">Recently posted</option><option value="company">Company A–Z</option>
         </select>
+        {view !== 'recommended' && (
+          <label className="check" title="Only your job titles, region, experience (±1 year) and exclusions from Resume & profile">
+            <input type="checkbox" checked={filters.profile_only} onChange={set('profile_only')} />Only jobs matching my profile
+          </label>
+        )}
         {view === 'discover' && <label className="check"><input type="checkbox" checked={filters.new_only} onChange={set('new_only')} />New only</label>}
         {view === 'discover' && <label className="check"><input type="checkbox" checked={filters.include_closed} onChange={set('include_closed')} />Include closed (history)</label>}
       </div>
@@ -141,9 +152,9 @@ export default function JobsPage({ view, onOpenJob, refreshKey, onChanged, go, s
 
 function EmptyJobs({ view, filters, go, scanning, onScan }) {
   const filtered = filters.q || filters.status || filters.source || filters.work_mode || filters.kind || filters.min_score || filters.new_only || filters.location || filters.experience
-  if (filtered) return (
-    <Empty icon={Search} title="No jobs match these filters">
-      Try removing a filter or widening your search.
+  if (filtered || (filters.profile_only && view !== 'recommended')) return (
+    <Empty icon={Search} title="No jobs match these filters" action={<Button onClick={() => go('profile')}>Review job titles & region</Button>}>
+      {filters.profile_only ? 'Only jobs matching your job titles, region and experience (±1 year) are shown. Run a scan, or untick “Only jobs matching my profile” to see everything found. ' : 'Try removing a filter or widening your search. '}
       {filters.location && <> To find more jobs in <b>{filters.location}</b>, add it in Search preferences and run a scan — many sources are searched per location.</>}
     </Empty>
   )

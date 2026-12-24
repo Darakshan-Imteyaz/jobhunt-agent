@@ -13,7 +13,9 @@ DEFAULT_PREFS = {
     "roles": [],                    # empty = use profile target roles
     "keywords": [],
     "exclude_keywords": [],
-    "locations": {"worldwide": True, "countries": [], "cities": [], "remote_scope": "worldwide"},
+    "locations": {"worldwide": True, "countries": [], "cities": [], "remote_scope": "countries"},
+    "include_unknown_location": False,  # jobs that don't state a location are hidden when places are set
+    "exclude_internships": False,
     "work_modes": [],               # empty = any
     "employment_types": [],         # empty = any
     "experience": {"preset": None, "min": None, "max": None},
@@ -45,7 +47,7 @@ def normalize_prefs(p: dict | None) -> dict:
     # canonical spelling so "Bengaluru" matches jobs listed as "Bangalore" (and Gurugram/Gurgaon etc.)
     out["locations"]["cities"] = list(dict.fromkeys(canonical_city(c) for c in out["locations"].get("cities") or [] if c and c.strip()))
     if out["locations"]["countries"] or out["locations"]["cities"]:
-        out["locations"]["worldwide"] = bool((p.get("locations") or {}).get("worldwide", False))
+        out["locations"]["worldwide"] = False  # chosen places are always enforced
     return out
 
 
@@ -107,3 +109,54 @@ def delete(db: Database, sid: int) -> None:
         db.execute("DELETE FROM search_profiles WHERE id = ?", (sid,))
     if row and row["is_default"]:
         ensure_default(db)
+
+
+# ---------------------------------------------------------------- profile-driven effective preferences
+
+REMOTE_SCOPES = {"my_countries": "countries", "none": "none", "any": "worldwide"}
+
+
+def effective_prefs(prefs: dict, profile: dict | None) -> dict:
+    """The preferences actually used for searching and filtering.
+
+    The profile's job-search basics (titles, region, experience, internship exclusion) apply unless the
+    saved search sets its own value, so the user only has to enter them once.
+    """
+    from copy import deepcopy
+
+    from ..matching.scorer import target_roles
+
+    profile = profile or {}
+    p = deepcopy(normalize_prefs(prefs))
+    if not p["roles"]:
+        p["roles"] = target_roles(profile)
+    loc = p["locations"]
+    pl = profile.get("locations") or {}
+    if not (loc.get("countries") or loc.get("cities")):
+        countries = [c.upper()[:2] for c in pl.get("countries") or [] if c]
+        cities = [canonical_city(c) for c in pl.get("cities") or [] if c and str(c).strip()]
+        if countries or cities:
+            p["locations"] = {"worldwide": False, "countries": countries, "cities": list(dict.fromkeys(cities)),
+                              "remote_scope": REMOTE_SCOPES.get(pl.get("remote") or "my_countries", "countries")}
+    exp = p["experience"]
+    if not exp.get("preset") and exp.get("min") is None and exp.get("max") is None and profile.get("total_experience_years") is not None:
+        p["experience"] = {"preset": "mine", "min": None, "max": None}
+    p["exclude_internships"] = bool(p.get("exclude_internships") or profile.get("avoid_internships"))
+    return p
+
+
+def basics_missing(profile: dict | None, prefs: dict | None = None) -> list[str]:
+    """What the user still has to tell us before a meaningful search is possible."""
+    from ..matching.scorer import target_roles
+
+    profile = profile or {}
+    prefs = normalize_prefs(prefs)
+    missing = []
+    if not (prefs["roles"] or target_roles(profile)):
+        missing.append("job titles")
+    pl = profile.get("locations") or {}
+    if not (pl.get("countries") or pl.get("cities") or pl.get("anywhere") or prefs["locations"].get("countries") or prefs["locations"].get("cities")):
+        missing.append("region (country or city)")
+    if profile.get("total_experience_years") is None:
+        missing.append("years of experience")
+    return missing

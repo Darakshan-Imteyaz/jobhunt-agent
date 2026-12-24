@@ -338,3 +338,85 @@ RELATED_FAMILIES = {
 }
 
 SENIORITY_LEVELS = ["internship", "entry", "junior", "mid", "senior", "lead", "manager", "director", "executive"]
+
+# ---------------------------------------------------------------- extended skill list (v0.3)
+EXTRA_SKILLS: dict[str, dict[str, list[str]]] = {
+    "Frontend": {
+        "Bootstrap": ["bootstrap"], "Material UI": ["material ui", "material-ui", "mui"], "Chakra UI": ["chakra ui"], "Ant Design": ["ant design", "antd"],
+        "Storybook": ["storybook"], "Babel": ["babel"], "ESLint": ["eslint"], "Zustand": ["zustand"], "React Query": ["react query", "tanstack query"],
+        "Three.js": ["three.js", "threejs"], "D3.js": ["d3.js", "d3"], "Chart.js": ["chart.js"], "Framer Motion": ["framer motion"], "GSAP": ["gsap"],
+        "Styled Components": ["styled-components", "styled components"], "Gatsby": ["gatsby"], "Remix": ["remix"], "Ionic": ["ionic"], "Electron": ["electron"],
+        "WebSockets": ["websocket", "websockets", "socket.io"], "PWA": ["pwa", "progressive web app"], "SSR": ["server-side rendering", "ssr"],
+    },
+    "Backend": {
+        "Prisma": ["prisma"], "Sequelize": ["sequelize"], "Mongoose": ["mongoose"], "Hibernate": ["hibernate", "jpa"], "Maven": ["maven"],
+        "Gradle": ["gradle"], "OAuth": ["oauth", "oauth2"], "JWT": ["jwt", "json web token"], "Swagger": ["swagger", "openapi"], "Celery": ["celery"],
+        "Firebase": ["firebase"], "Supabase": ["supabase"], "Strapi": ["strapi"], "Spring MVC": ["spring mvc"], "Go Gin": ["gin"], "Flutter": ["flutter"],
+    },
+    "Cloud & DevOps": {
+        "Vercel": ["vercel"], "Netlify": ["netlify"], "Heroku": ["heroku"], "Azure DevOps": ["azure devops"], "CloudFormation": ["cloudformation"],
+        "AWS EC2": ["ec2"], "AWS S3": ["s3"], "ArgoCD": ["argocd", "argo cd"], "Datadog": ["datadog"], "Splunk": ["splunk"], "ELK": ["elk stack", "kibana", "logstash"],
+    },
+    "Testing & QA": {
+        "Mocha": ["mocha"], "Chai": ["chai"], "Vitest": ["vitest"], "React Testing Library": ["react testing library", "testing library"],
+        "Enzyme": ["enzyme"], "Puppeteer": ["puppeteer"], "TestNG": ["testng"], "Cucumber": ["cucumber", "bdd"], "LoadRunner": ["loadrunner"],
+    },
+    "Data & Analytics": {
+        "Matplotlib": ["matplotlib"], "Seaborn": ["seaborn"], "Plotly": ["plotly"], "Jupyter": ["jupyter", "jupyter notebook"], "SAS": ["sas"],
+        "SPSS": ["spss"], "Stata": ["stata"], "Alteryx": ["alteryx"], "Qlik": ["qlik", "qlikview", "qlik sense"], "SSIS": ["ssis"], "SSRS": ["ssrs"],
+        "Informatica": ["informatica"], "Talend": ["talend"], "Databricks": ["databricks"], "VBA": ["vba", "macros"], "Google BigQuery": ["bigquery"],
+        "Data cleaning": ["data cleaning", "data wrangling"], "Data analysis": ["data analysis", "data analytics"], "Power Query": ["power query"],
+        "DAX": ["dax"], "Excel dashboards": ["excel dashboards"], "Metabase": ["metabase"], "Superset": ["superset"],
+    },
+    "AI & ML": {
+        "Hugging Face": ["hugging face", "huggingface", "transformers"], "LangChain": ["langchain"], "OpenCV": ["opencv"], "XGBoost": ["xgboost"],
+        "LightGBM": ["lightgbm"], "Time series": ["time series", "forecasting models"], "Data mining": ["data mining"], "Predictive modeling": ["predictive modeling", "predictive modelling"],
+    },
+    "Design": {
+        "Canva": ["canva"], "InVision": ["invision"], "Zeplin": ["zeplin"], "Framer": ["framer"], "Adobe After Effects": ["after effects"],
+        "Adobe Premiere Pro": ["premiere pro"], "Adobe InDesign": ["indesign"], "Blender": ["blender"], "Miro": ["miro"], "Figjam": ["figjam"],
+        "Typography": ["typography"], "Motion design": ["motion design", "motion graphics"], "Graphic design": ["graphic design"], "Branding design": ["brand identity"],
+    },
+    "Marketing": {
+        "Google Tag Manager": ["google tag manager", "gtm"], "SEMrush": ["semrush"], "Ahrefs": ["ahrefs"], "Meta Business Suite": ["meta business suite", "facebook business manager"],
+        "LinkedIn Ads": ["linkedin ads"], "WordPress": ["wordpress"], "Shopify": ["shopify"], "Webflow": ["webflow"], "Hootsuite": ["hootsuite"],
+        "Buffer": ["buffer"], "Google Search Console": ["search console"], "Influencer marketing": ["influencer marketing"], "Affiliate marketing": ["affiliate marketing"],
+        "CRO": ["conversion rate optimization", "cro"], "Copywriting": ["copywriting"], "Campaign management": ["campaign management"],
+    },
+    "HR & People": {
+        "LinkedIn Recruiter": ["linkedin recruiter"], "Naukri RMS": ["naukri rms", "naukri"], "Zoho People": ["zoho people"], "Darwinbox": ["darwinbox"],
+        "Keka": ["keka"], "Greenhouse ATS": ["greenhouse ats"], "ATS": ["applicant tracking system", "ats"], "Exit interviews": ["exit interviews"],
+        "Employer branding": ["employer branding"], "HR policies": ["hr policies", "policy formulation"], "HR operations": ["hr operations"],
+        "Campus recruitment": ["campus recruitment", "campus hiring"], "Screening": ["screening", "candidate screening"], "Interviewing": ["interviewing"],
+    },
+    "Operations & Finance": {
+        "Tally ERP": ["tally erp", "tally prime"], "SAP FICO": ["sap fico", "fico"], "SAP MM": ["sap mm"], "Zoho Books": ["zoho books"],
+        "Xero": ["xero"], "GST filing": ["gst filing", "gst returns"], "TDS": ["tds"], "Accounts payable": ["accounts payable"],
+        "Accounts receivable": ["accounts receivable"], "Reconciliation": ["reconciliation", "bank reconciliation"], "MIS reporting": ["mis reporting", "mis"],
+        "Inventory control": ["inventory control"], "Logistics planning": ["logistics planning"], "Quality control": ["quality control", "qc"],
+        "Customer relationship": ["customer relationship"], "Cold calling": ["cold calling"], "Lead management": ["lead management"],
+    },
+    "Product & Project": {
+        "Trello": ["trello"], "ClickUp": ["clickup"], "Monday.com": ["monday.com"], "Product strategy": ["product strategy"], "OKRs": ["okrs", "okr"],
+        "PRD": ["prd", "product requirements"], "User journeys": ["user journeys", "customer journey"], "Wireframes": ["wireframe"],
+    },
+    "Tools": {
+        "Postman": ["postman"], "VS Code": ["vs code", "vscode", "visual studio code"], "IntelliJ": ["intellij"], "npm": ["npm", "yarn", "pnpm"],
+        "Linux shell": ["shell"], "Microsoft Teams": ["microsoft teams"], "Zoom": ["zoom"], "Google Analytics 4": ["ga4"],
+    },
+}
+
+
+def _merge_extra() -> None:
+    for cat, entries in EXTRA_SKILLS.items():
+        target = SKILLS.setdefault(cat, {})
+        for canon, aliases in entries.items():
+            if canon in target:
+                target[canon] = list(dict.fromkeys(target[canon] + aliases))
+            elif not any(canon in v for v in SKILLS.values()):
+                target[canon] = aliases
+
+
+_merge_extra()
+WEAK_ALIASES.update({"d3", "shell", "zoom", "buffer", "remix", "electron", "framer", "gin", "s3", "mis", "qc", "ats", "naukri", "tds",
+                     "screening", "interviewing", "chai", "mocha", "enzyme", "flutter", "fico", "dax", "sas", "ssr", "gtm", "cro", "prd", "okr", "okrs"})

@@ -67,10 +67,11 @@ def test_experience_presets(db):
 def test_match_my_experience(db):
     seed(db)
     w, p = experience_clause("mine", 1.0, include_unknown=False)
-    # 1 year: fits 1-2 and fresher(0-1); not 2-4 (min 2 > 1.5), not 5+, not 3-5
-    assert titles(db, w, p) == ["Data Analyst", "Product Manager"]
+    # 1 year, ±1: fits 1-2, fresher (0-1) and 2-4 (asks 2 = 1 year more); not 5+ or 3-5
+    assert titles(db, w, p) == ["Data Analyst", "HR Executive", "Product Manager"]
     w, p = experience_clause("mine", 3.5, include_unknown=False)
-    assert titles(db, w, p) == ["Data Analyst", "DevOps Engineer", "HR Executive"]
+    # 3.5 years, ±1: 2-4 and 3-5 fit; 1-2 is more than a year below, 5+ more than a year above
+    assert titles(db, w, p) == ["DevOps Engineer", "HR Executive"]
     assert experience_clause("mine", None) == ("", [])
 
 

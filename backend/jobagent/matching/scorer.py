@@ -15,7 +15,7 @@ from collections import Counter
 from ..util.fuzz import fuzz
 
 from ..dedup.fingerprint import tokens
-from ..dedup.normalize import canonical_city, parse_location, title_key
+from ..dedup.normalize import CITY_COUNTRY, canonical_city, parse_location, title_key
 from ..db import loads
 from ..nlp.extract import canonical_skill, is_soft_skill, role_family_for_title
 from ..nlp.taxonomy import RELATED_FAMILIES, SENIORITY_LEVELS
@@ -25,6 +25,7 @@ DEFAULT_WEIGHTS = {
     "employment_type": 5, "salary": 5, "semantic": 5,
 }
 NEUTRAL = 0.5
+EXPERIENCE_TOLERANCE = 1.0  # one year above or below the requirement still counts as a fit
 
 SENIORITY_INDEX = {lvl: i for i, lvl in enumerate(SENIORITY_LEVELS)}
 
@@ -179,11 +180,12 @@ class Scorer:
             gap = None
         else:
             gap = jmin - self.years
-            if gap <= 0 and (jmax is None or self.years <= jmax + 2):
+            if gap <= EXPERIENCE_TOLERANCE and (jmax is None or self.years <= jmax + EXPERIENCE_TOLERANCE):
                 s_exp = 1.0
-                strengths.append(f"Experience fits ({_fmt_years(jmin, jmax)} required)")
+                strengths.append(f"Experience fits ({_fmt_years(jmin, jmax)} required{', within 1 year' if gap > 0 or (jmax is not None and self.years > jmax) else ''})")
+                gap = max(gap, 0)
             elif gap > 0:
-                s_exp = max(0.0, 1 - gap / 3)
+                s_exp = max(0.0, 1 - (gap - EXPERIENCE_TOLERANCE) / 3)
                 concerns.append(f"Experience gap of about {gap:g} year(s)")
                 if gap >= 3:
                     caps.append((45, "large experience gap"))
@@ -338,6 +340,8 @@ def passes_filters(job: dict, prefs: dict, my_years: float | None = None) -> tup
     for kw in prefs.get("exclude_keywords") or []:
         if kw and re.search(r"(?<!\w)" + re.escape(kw.lower()) + r"(?!\w)", title):
             return False, f"excluded keyword '{kw}' in title"
+    if prefs.get("exclude_internships") and is_internship(job.get("title"), job.get("employment_type")):
+        return False, "internship / trainee role (excluded in your profile)"
     wm = job.get("work_mode")
     modes = prefs.get("work_modes") or []
     if wm and modes and wm not in modes:
@@ -350,30 +354,32 @@ def passes_filters(job: dict, prefs: dict, my_years: float | None = None) -> tup
     countries = {c.upper() for c in locs.get("countries") or []}
     cities = {canonical_city(c) for c in locs.get("cities") or []}
     if (countries or cities) and not locs.get("worldwide"):
+        # Strict: only the chosen countries / cities (a chosen city's country counts for remote eligibility only).
         loc = parse_location(job.get("location_text"))
         is_remote = loc.get("remote") or wm == "remote"
-        remote_scope = locs.get("remote_scope", "worldwide")
-        if is_remote and remote_scope == "worldwide" and ("remote" in modes or not modes):
-            pass
-        elif is_remote and remote_scope == "countries" and (not loc.get("country") or loc.get("country") in countries):
+        remote_scope = locs.get("remote_scope", "countries")
+        home = countries | {CITY_COUNTRY[c] for c in cities if c in CITY_COUNTRY}
+        if is_remote:  # remote jobs follow the remote setting: none / open to my countries / anywhere
+            if remote_scope == "none":
+                return False, "remote job (you chose not to see remote jobs)"
+            if remote_scope == "countries" and loc.get("country") and loc["country"] not in home:
+                return False, f"remote, but only for {loc['country']}"
+        elif loc.get("country") and loc["country"] in countries:
             pass
         elif loc.get("city") and loc["city"] in cities:
             pass
-        elif loc.get("country") and loc["country"] in countries:
-            pass
         elif not loc.get("key"):
-            pass  # unknown location: keep, flagged later
+            if not prefs.get("include_unknown_location"):
+                return False, "location not stated"
         else:
-            return False, "outside selected locations"
+            return False, f"outside your region ({job.get('location_text') or 'unknown'})"
     exp = prefs.get("experience") or {}
     jmin = job.get("experience_min")
     if exp.get("preset") == "mine" and my_years is not None:
-        from ..services.job_filters import MY_EXPERIENCE_TOLERANCE
-
-        if jmin is not None and jmin > my_years + 0.5:
-            return False, f"requires {jmin:g}+ years (you have ~{my_years:g})"
-        if job.get("experience_max") is not None and job["experience_max"] < my_years - MY_EXPERIENCE_TOLERANCE:
-            return False, "below your experience level"
+        if jmin is not None and jmin > my_years + EXPERIENCE_TOLERANCE:
+            return False, f"requires {jmin:g}+ years (you have ~{my_years:g}; ±1 year allowed)"
+        if job.get("experience_max") is not None and job["experience_max"] < my_years - EXPERIENCE_TOLERANCE:
+            return False, "below your experience level (±1 year allowed)"
     elif exp.get("max") is not None and jmin is not None and jmin > float(exp["max"]) + 1:
         return False, f"requires {jmin:g}+ years"
     if exp.get("min") is not None and job.get("experience_max") is not None and job["experience_max"] < float(exp["min"]) - 1:
@@ -389,24 +395,94 @@ def passes_filters(job: dict, prefs: dict, my_years: float | None = None) -> tup
     return True, ""
 
 
+# Words that don't change *what* the job is.
+_TITLE_IGNORE = {"senior", "junior", "lead", "principal", "staff", "mid", "level", "entry", "graduate", "head", "chief", "i", "ii", "iii",
+                 "iv", "v", "1", "2", "3", "4", "associate", "trainee", "intern", "experienced", "expert", "specialised", "specialized",
+                 "and", "the", "of", "for", "in", "with", "at", "a", "an", "to", "remote", "hybrid", "onsite", "m", "f", "d", "w", "x", "role"}
+# Interchangeable words inside a job title (same job, different wording).
+_TITLE_SYNONYMS = [
+    {"developer", "engineer", "programmer", "dev", "coder"},
+    {"frontend", "ui", "react", "angular", "vue", "web"},
+    {"backend", "server", "api"},
+    {"fullstack", "mern", "mean"},
+    {"executive", "specialist", "generalist", "officer", "coordinator"},
+    {"manager", "mgr"},
+    {"hr", "humanresources", "people", "talent"},
+    {"recruiter", "recruitment", "acquisition", "sourcer"},
+    {"analyst", "analytics"},
+    {"designer", "design"},
+    {"marketing", "marketer", "growth"},
+    {"qa", "quality", "test", "tester", "testing", "sdet"},
+    {"devops", "sre", "reliability", "platform"},
+    {"ml", "machine", "ai"},
+    {"sales", "bdm", "bde", "businessdevelopment"},
+    {"support", "service", "helpdesk"},
+    {"accountant", "accounts", "accounting"},
+]
+_SYN_INDEX = {w: i for i, group in enumerate(_TITLE_SYNONYMS) for w in group}
+_PHRASES = [(r"\bfull[\s-]*stack\b", "fullstack"), (r"\bhuman resources?\b", "humanresources"), (r"\bbusiness development\b", "businessdevelopment"),
+            (r"\bmachine learning\b", "ml"), (r"\bsoftware development engineer\b", "software developer"),
+            (r"\b(sde|swe)\b", "software developer"), (r"\bui\s*/\s*ux\b", "uiux")]
+
+
+def _title_groups(title: str) -> set:
+    t = title_key(title)
+    for rx, rep_ in _PHRASES:
+        t = re.sub(rx, rep_, t)
+    out = set()
+    for w in re.split(r"[\s/,&+-]+", t):
+        if w and w not in _TITLE_IGNORE:
+            out.add(_SYN_INDEX.get(w, w))
+    return out
+
+
+def title_matches(job_title: str, roles: list[str]) -> str | None:
+    """Return the target role a job title belongs to, or None.
+
+    Strict by design: every meaningful word of one of the user's titles must appear in the job title
+    (interchangeable words like developer/engineer count as the same word). Seniority words are ignored.
+    """
+    jg = _title_groups(job_title or "")
+    if not jg:
+        return None
+    jk = title_key(job_title or "")
+    for r in roles:
+        rg = _title_groups(r)
+        if rg and rg <= jg:
+            return r
+        if fuzz.token_set_ratio(jk, title_key(r)) >= 92:  # spelling variants
+            return r
+    return None
+
+
 def title_relevant(title: str, roles: list[str], extra_keywords: list[str] | None = None) -> bool:
-    """Cheap relevance gate for broad feeds (applied before ingestion)."""
+    """Relevance gate used by connectors before storing anything (title-first, see ``title_matches``)."""
     if not roles:
         return True
+    if title_matches(title, roles):
+        return True
     tk = title_key(title)
-    fam = role_family_for_title(title)
-    for r in roles:
-        rk = title_key(r)
-        if fuzz.token_set_ratio(tk, rk) >= 80:
-            return True
-        rf = role_family_for_title(r)
-        if fam and rf and fam == rf and fam not in ("software",):
-            return True
-        # all significant words of the role appear in the title
-        words = [w for w in rk.split() if len(w) > 2 and w not in ("senior", "junior", "lead")]
-        if words and all(w in tk.split() for w in words):
-            return True
-    for kw in extra_keywords or []:
-        if kw and kw.lower() in tk:
-            return True
-    return False
+    return any(kw and kw.lower() in tk for kw in extra_keywords or [])
+
+
+_INTERNSHIP = re.compile(
+    r"\b(intern|interns|internship|internships|trainee|trainees|apprentice|apprentices|apprenticeship|co-?op|"
+    r"werkstudent\w*|working student|praktikant\w*|praktikum|stagiaire|summer analyst|summer associate|"
+    r"graduate trainee|industrial training|student job|student assistant)\b", re.I)
+
+
+def is_internship(title: str | None, employment_type: str | None = None) -> bool:
+    if employment_type == "internship":
+        return True
+    t = title or ""
+    if re.search(r"\binternal\b|\binternational\b", t, re.I) and not re.search(r"\bintern(ship)?s?\b", t, re.I):
+        return False
+    return bool(_INTERNSHIP.search(t))
+
+
+def profile_match(job: dict, prefs: dict, my_years: float | None) -> tuple[bool, str]:
+    """Does a job belong in the user's results? (title, region, experience, exclusions)"""
+    roles = prefs.get("roles") or []
+    if roles and not title_matches(job.get("title") or "", roles):
+        return False, "title is not one of your job titles"
+    return passes_filters(job, prefs, my_years)

@@ -29,7 +29,7 @@ from ..core import App
 from ..db import dumps, loads, utcnow
 from ..dedup.engine import Ingestor, job_sources_for, merge_jobs, split_source
 from ..dedup.normalize import company_key, domain_of
-from ..matching.scorer import Scorer, target_roles
+from ..matching.scorer import Scorer, profile_match, target_roles
 from ..nlp.extract import split_sections
 from ..nlp.taxonomy import ROLES, all_skills
 from ..pipeline.normalize import normalize
@@ -98,7 +98,8 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
         return {"version": __version__, "app_name": APP_NAME, "has_profile": bool(prof), "paused": a.scheduler.paused,
                 "scanning": a.scanner.running, "data_dir": str(a.paths.root), "secret_backend": a.secrets.backend,
                 "ai_enabled": a.ai().enabled, "jobs": a.db.scalar("SELECT COUNT(*) FROM jobs WHERE hidden = 0"),
-                "platform": "android" if IS_ANDROID else sys.platform}
+                "platform": "android" if IS_ANDROID else sys.platform,
+                "basics_missing": search_profiles.basics_missing(prof, search_profiles.get(a.db)["prefs"]) if prof else ["resume or profile"]}
 
     @api.get("/api/dashboard")
     async def dashboard():
@@ -258,10 +259,13 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
                    min_score: float | None = None, work_mode: str | None = None, kind: str | None = None, company_id: int | None = None,
                    employment_type: str | None = None, new_only: bool = False, include_closed: bool = False, sort: str = "newest",
                    location: str | None = None, experience: str | None = None, include_unknown_exp: bool = True,
+                   profile_only: bool = False,
                    page: int = Query(1, ge=1), page_size: int = Query(30, ge=1, le=200)):
         db = A().db
         where = ["j.hidden = 0"]
         params: list = []
+        if profile_only or view == "recommended":
+            where.append("j.profile_match = 1")  # your job titles, region, experience range and exclusions
         if view == "recommended":
             thr = min_score if min_score is not None else 60
             where.append("j.match_score >= ?")
@@ -420,8 +424,9 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
         job = a.db.one("SELECT * FROM jobs WHERE id = ?", (jid,))
         if not job:
             raise HTTPException(404, "job not found")
-        sp = search_profiles.get(a.db)
-        sc = Scorer(a.profiles.active() or {}, sp["prefs"], a.db.get_setting("scoring_weights") or None)
+        prof = a.profiles.active() or {}
+        eff = search_profiles.effective_prefs(search_profiles.get(a.db)["prefs"], prof)
+        sc = Scorer(prof, eff, a.db.get_setting("scoring_weights") or None)
         sem = None
         ai = a.ai()
         if ai.enabled and ai.cfg.embed_model:
@@ -436,8 +441,9 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
         m = sc.score(job, semantic_override=sem)
         if sem is not None:
             m["method"] = "algorithmic + local embeddings"
+        ok, why = profile_match(job, eff, prof.get("total_experience_years"))
         a.db.update("jobs", jid, {"match_score": m["score"], "match_json": dumps(m), "match_method": m["method"], "match_profile_version": sc.version,
-                                  "quality_flags_json": dumps(assess(job))})
+                                  "quality_flags_json": dumps(assess(job)), "profile_match": 1 if ok else 0, "profile_mismatch": None if ok else why})
         return m
 
     @api.post("/api/jobs/merge")
@@ -633,8 +639,10 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
             raise HTTPException(409, "A scan is already running")
         if a.scheduler.paused:
             raise HTTPException(409, "Background operations are paused. Resume them to scan.")
-        if not a.profiles.active() and not (search_profiles.get(a.db, data.get("search_profile_id"))["prefs"].get("roles")):
-            raise HTTPException(400, "Add a resume/profile with target roles (or roles in your search preferences) before scanning.")
+        prof = a.profiles.active()
+        missing = search_profiles.basics_missing(prof, search_profiles.get(a.db, data.get("search_profile_id"))["prefs"]) if prof else ["a resume or profile"]
+        if missing:
+            raise HTTPException(400, f"Before scanning, add your {', '.join(missing)} in Resume & profile → Job search basics.")
 
         async def go():
             try:
@@ -732,7 +740,10 @@ def create_app(app_ctx_factory, token: str, allowed_hosts: set[str] | None = Non
             raise HTTPException(400, "This source cannot be tested")
         prof = a.profiles.active() or {}
         sp = search_profiles.get(a.db)
-        roles = target_roles(prof, sp["prefs"]) or ["software engineer"]
+        sp["prefs"] = search_profiles.effective_prefs(sp["prefs"], prof)
+        roles = sp["prefs"]["roles"]
+        if not roles:
+            return {"ok": False, "status": "needs_config", "message": "Add your job titles in Resume & profile first — sources are searched for those titles."}
         row = a.db.one("SELECT config_json FROM sources WHERE id = ?", (sid,))
         watched = a.db.all("SELECT id, name, ats_type, ats_token, careers_url FROM companies WHERE watched >= 1")
         ctx = FetchContext(http=a.http, roles=roles, prefs=sp["prefs"], config=loads(row["config_json"], {}) if row else {},
@@ -1068,8 +1079,7 @@ async def _rescore(a: App) -> None:
 
 async def _ingest_imports(a: App, raws: list) -> dict:
     prof = a.profiles.active() or {}
-    sp = search_profiles.get(a.db)
-    sc = Scorer(prof, sp["prefs"], a.db.get_setting("scoring_weights") or None)
+    sc = Scorer(prof, search_profiles.effective_prefs(search_profiles.get(a.db)["prefs"], prof), a.db.get_setting("scoring_weights") or None)
 
     def work():
         ing = Ingestor(a.db)
@@ -1082,7 +1092,8 @@ async def _ingest_imports(a: App, raws: list) -> dict:
                 out["new"] += 1
                 m = sc.score(job)
                 a.db.update("jobs", r.job_id, {"match_score": m["score"], "match_json": dumps(m), "match_method": m["method"],
-                                               "match_profile_version": sc.version, "quality_flags_json": dumps(assess(job))})
+                                               "match_profile_version": sc.version, "quality_flags_json": dumps(assess(job)),
+                                               "profile_match": 1, "profile_mismatch": None})
             else:
                 out["duplicates"] += 1
             out["jobs"].append({"id": r.job_id, "title": job["title"], "company": job.get("company_name"), "outcome": r.outcome,

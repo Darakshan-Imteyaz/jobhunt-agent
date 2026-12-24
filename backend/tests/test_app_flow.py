@@ -87,7 +87,9 @@ def test_full_flow(client, paths):
     assert r.json()["activated"]
     prof = client.get("/api/profile").json()["profile"]
     assert "React" in prof["skills"]
+    assert prof["locations"]["countries"] == ["IN"]  # detected from the resume header (Bengaluru)
     prof["target_roles"] = [{"title": "Frontend Developer", "enabled": True}, {"title": "React Developer", "enabled": True}]
+    prof["locations"] = {"countries": ["IN"], "cities": [], "remote": "my_countries"}
     prof["skills"].append("TypeScript")
     upd = client.put(f"/api/profiles/{prof['_id']}", json=prof).json()
     assert upd["user_edited"] and upd["_version"] == 2
@@ -105,7 +107,7 @@ def test_full_flow(client, paths):
     assert scans[0]["new_jobs"] == 2 and scans[0]["duplicates"] == 1
     jobs = client.get("/api/jobs").json()
     assert jobs["total"] == 2
-    acme = next(j for j in jobs["items"] if j["company_name"] == "Acme")
+    acme = next(j for j in jobs["items"] if j["company_name"].lower().startswith("acme"))
     assert acme["source_count"] == 2 and acme["match_score"] is not None
     detail = client.get(f"/api/jobs/{acme['id']}").json()
     assert detail["match"]["matched_skills"] and len(detail["sources"]) == 2
@@ -202,3 +204,56 @@ def test_concurrent_scan_rejected(client):
 def test_resume_too_big_or_wrong_type(client):
     r = client.post("/api/resumes", files={"file": ("cv.txt", io.BytesIO(b"hello world").read(), "text/plain")})
     assert r.status_code == 400
+
+
+def test_new_resume_keeps_job_search_basics(client):
+    client.post("/api/resumes", files={"file": ("cv.docx", make_docx(RESUME), "application/octet-stream")})
+    prof = client.get("/api/profile").json()["profile"]
+    prof.update(target_roles=[{"title": "Product Manager", "enabled": True}], total_experience_years=4, avoid_internships=True,
+                locations={"countries": ["AE"], "cities": ["Dubai"], "remote": "none"})
+    client.put(f"/api/profiles/{prof['_id']}", json=prof)
+    # upload a different resume version: basics must NOT reset
+    r = client.post("/api/resumes", files={"file": ("cv2.docx", make_docx(RESUME.replace("Priya", "Priyanka")), "application/octet-stream")})
+    assert r.json()["activated"]
+    new = client.get("/api/profile").json()["profile"]
+    assert new["_id"] != prof["_id"] and new["name"].startswith("Priyanka")
+    assert [t["title"] for t in new["target_roles"]] == ["Product Manager"]
+    assert new["locations"]["countries"] == ["AE"] and new["locations"]["cities"] == ["Dubai"]
+    assert new["total_experience_years"] == 4 and new["avoid_internships"] is True
+    assert client.get("/api/bootstrap").json()["basics_missing"] == []
+
+
+def test_discover_shows_only_profile_matching_jobs(client):
+    import time
+
+    client.post("/api/resumes", files={"file": ("cv.docx", make_docx(RESUME), "application/octet-stream")})
+    prof = client.get("/api/profile").json()["profile"]
+    prof.update(target_roles=[{"title": "Frontend Developer", "enabled": True}, {"title": "React Developer", "enabled": True}],
+                locations={"countries": ["IN"], "remote": "my_countries"})
+    client.put(f"/api/profiles/{prof['_id']}", json=prof)
+    client.post("/api/scans", json={})
+    wait_scan(client)
+    assert client.get("/api/jobs").json()["total"] == 2
+    assert client.get("/api/jobs?profile_only=true").json()["total"] == 2   # Bengaluru job + remote job open to India
+
+    # switching remote off re-evaluates jobs already found: the remote one is hidden, nothing is deleted
+    prof = client.get("/api/profile").json()["profile"]
+    prof["locations"] = {"countries": ["IN"], "remote": "none"}
+    client.put(f"/api/profiles/{prof['_id']}", json=prof)
+    for _ in range(50):
+        if client.get("/api/jobs?profile_only=true").json()["total"] == 1:
+            break
+        time.sleep(0.1)
+    mine = client.get("/api/jobs?profile_only=true").json()
+    assert mine["total"] == 1 and mine["items"][0]["company_name"].lower().startswith("acme")
+    assert client.get("/api/jobs").json()["total"] == 2
+
+    # titles decide: removing React Developer hides nothing else, adding only Sales Manager hides both
+    prof = client.get("/api/profile").json()["profile"]
+    prof["target_roles"] = [{"title": "Sales Manager", "enabled": True}]
+    client.put(f"/api/profiles/{prof['_id']}", json=prof)
+    for _ in range(50):
+        if client.get("/api/jobs?profile_only=true").json()["total"] == 0:
+            break
+        time.sleep(0.1)
+    assert client.get("/api/jobs?profile_only=true").json()["total"] == 0

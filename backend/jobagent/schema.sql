@@ -125,7 +125,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     ai_analysis_json TEXT,
     quality_flags_json TEXT NOT NULL DEFAULT '[]',
     data_completeness TEXT NOT NULL DEFAULT 'full', -- full | partial (snippet/alert)
-    hidden           INTEGER NOT NULL DEFAULT 0
+    hidden           INTEGER NOT NULL DEFAULT 0,
+    profile_match    INTEGER,       -- 1 = matches the user's job titles, region, experience and exclusions
+    profile_mismatch TEXT           -- why not (shown in the UI)
 );
 CREATE INDEX IF NOT EXISTS ix_jobs_company_key ON jobs(company_key);
 CREATE INDEX IF NOT EXISTS ix_jobs_status ON jobs(status);

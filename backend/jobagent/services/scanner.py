@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from ..connectors.base import Connector, FetchContext
 from ..db import Database, dumps, loads, utcnow
 from ..dedup.engine import Ingestor
-from ..matching.scorer import Scorer, passes_filters, target_roles
+from ..matching.scorer import Scorer, passes_filters, profile_match
 from ..models import FetchResult
 from ..pipeline.normalize import normalize
 from ..util.http import FetchError, RateLimited
@@ -30,6 +30,7 @@ from .sources import credentials_for, due, record_attempt
 log = logging.getLogger(__name__)
 
 SOURCE_TIMEOUT = 600
+USER_IMPORTED = {"manual_import", "url_import"}  # jobs the user added themselves are always shown
 LOCK_STALE = timedelta(minutes=10)
 
 
@@ -123,8 +124,8 @@ class Scanner:
     async def _run(self, scan_id: int, sp: dict, trigger: str, only_sources, log_lines: list, totals: dict) -> None:
         app = self.app
         profile = app.profiles.active() or {}
-        prefs = sp["prefs"]
-        roles = target_roles(profile, prefs)
+        prefs = search_profiles.effective_prefs(sp["prefs"], profile)  # profile basics: titles, region, experience, exclusions
+        roles = prefs["roles"]
         if not roles:
             log_lines.append({"t": utcnow(), "level": "warn", "msg": "No target roles set — add roles in your profile or search preferences."})
         extra_kw = prefs.get("keywords") or []
@@ -274,8 +275,12 @@ class Scanner:
             rep = repeated_listing_flag(self.db, job)
             if rep:
                 flags.append(rep)
+            ok, why = profile_match(job, prefs, profile.get("total_experience_years"))
             self.db.update("jobs", jid, {"match_score": m["score"], "match_json": dumps(m), "match_method": m["method"],
-                                         "match_profile_version": scorer.version, "quality_flags_json": dumps(flags)})
+                                         "match_profile_version": scorer.version, "quality_flags_json": dumps(flags),
+                                         "profile_match": 1 if ok else 0, "profile_mismatch": None if ok else why})
+            if not ok:
+                continue  # stored for history/dedup, but not shown or notified
             for c in contacts_from_text(job.get("description") or "", job.get("apply_url") or "", None):
                 cid = save_contact(self.db, company_id=job.get("company_id"), job_id=jid, name=c.get("name"), designation=c.get("designation"),
                                    email=c["email"], phone=None, linkedin_url=None, source_url=c["source_url"] or f"job:{jid}",
@@ -292,7 +297,8 @@ class Scanner:
         for jid, job, m in high[:10]:
             notify(self.db, "high_match", f"{m['score']}% match: {job['title']}", f"{job.get('company_name') or 'Unknown company'} · "
                    f"{job.get('location_text') or 'location n/a'}", jid, f"high:{jid}")
-        relevant_new = [j for j in new_ids if (self.db.scalar("SELECT match_score FROM jobs WHERE id = ?", (j,)) or 0) >= npref["min_score_new"]]
+        relevant_new = [j for j in new_ids if self.db.scalar("SELECT profile_match FROM jobs WHERE id = ?", (j,)) == 1
+                        and (self.db.scalar("SELECT match_score FROM jobs WHERE id = ?", (j,)) or 0) >= npref["min_score_new"]]
         if relevant_new:
             notify(self.db, "new_jobs", f"{len(relevant_new)} new matching job(s) from {res.jobs[0].source if res.jobs else 'scan'}",
                    "Open Discover to review them.", None, f"new:{scan_id}:{res.jobs[0].source if res.jobs else ''}")
@@ -356,14 +362,18 @@ class Scanner:
     def rescore_all(self, search_profile_id: int | None = None, only_stale: bool = True) -> int:
         profile = self.app.profiles.active() or {}
         sp = search_profiles.get(self.db, search_profile_id)
-        scorer = Scorer(profile, sp["prefs"], self.db.get_setting("scoring_weights") or None)
+        prefs = search_profiles.effective_prefs(sp["prefs"], profile)
+        scorer = Scorer(profile, prefs, self.db.get_setting("scoring_weights") or None)
+        years = profile.get("total_experience_years")
         n = 0
         q = "SELECT * FROM jobs WHERE hidden = 0" + (" AND (match_profile_version IS NULL OR match_profile_version != ?)" if only_stale else "")
         rows = self.db.all(q, (scorer.version,) if only_stale else ())
         for job in rows:
             m = scorer.score(job)
+            ok, why = (True, "") if job.get("primary_source") in USER_IMPORTED else profile_match(job, prefs, years)
             self.db.update("jobs", job["id"], {"match_score": m["score"], "match_json": dumps(m), "match_method": m["method"],
-                                               "match_profile_version": scorer.version})
+                                               "match_profile_version": scorer.version,
+                                               "profile_match": 1 if ok else 0, "profile_mismatch": None if ok else why})
             n += 1
         return n
 
